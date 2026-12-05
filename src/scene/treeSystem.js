@@ -153,7 +153,8 @@ const vertexShader = /* glsl */ `
     }
     vec4 mv = modelViewMatrix * vec4(point, 1.0);
     gl_Position = projectionMatrix * mv;
-    float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.55, 1.55);
+    float portraitLift = mix(1.0, 1.18, smoothstep(1.0, 0.5, uViewportAspect));
+    float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.55, 1.55) * portraitLift;
     float maxPoint = uTrail > 0.5 ? 24.0 * uDpr : 11.5 * uDpr;
     gl_PointSize = min(size * uDpr * perspectiveScale, maxPoint);
   }

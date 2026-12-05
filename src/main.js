@@ -57,7 +57,7 @@ composer.addPass(new RenderPass(aurora.scene, aurora.camera));
 const treePass = new RenderPass(scene, camera);
 treePass.clear = false;
 composer.addPass(treePass);
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.53, 0.48, 0.42);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.48, 0.58, 0.36);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
@@ -171,15 +171,15 @@ function resize() {
   const aspect = width / height;
   const wide = width >= 820 && aspect >= 1.05;
   const rawDpr = window.devicePixelRatio || 1;
-  const renderDpr = Math.min(rawDpr, 1.5);
-  const uiDpr = Math.min(rawDpr, 2);
-  const targetY = wide ? 0.03 : -1.15;
-  const nextDistance = wide ? 13.6 : Math.max(15.5, 8 / aspect);
+  const renderDpr = width <= 600 ? Math.min(rawDpr, 2.2) : Math.min(rawDpr, 1.5);
+  const uiDpr = Math.min(rawDpr, 2.2);
+  const targetY = wide ? 0.03 : -0.95;
+  const nextDistance = wide ? 13.6 : Math.max(14.8, 7.6 / aspect);
   camera.position.y += targetY - controls.target.y;
   controls.target.y = targetY;
   camera.position.sub(controls.target).multiplyScalar(nextDistance / distance).add(controls.target);
   distance = nextDistance;
-  controls.minDistance = wide ? 8.8 : Math.max(11, 5.4 / aspect);
+  controls.minDistance = wide ? 8.8 : Math.max(10.5, 5.2 / aspect);
   controls.maxDistance = Math.max(27, nextDistance * 1.5);
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
@@ -188,8 +188,6 @@ function resize() {
   renderer.setSize(width, height, false);
   composer.setPixelRatio(renderDpr);
   composer.setSize(width, height);
-  // Bloom is soft by nature; running it at half resolution avoids fill-rate stutters on zoom.
-  bloomPass.setSize(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5)));
   aurora.resize(width, height, renderDpr);
   tree.resize(renderDpr, aspect);
   greeting.resize(width, height, uiDpr, wide);

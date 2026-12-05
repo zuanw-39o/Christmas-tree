@@ -21,6 +21,9 @@ function sampleGreeting(wide, artHeight, paletteLength) {
     context.font = `${size}px ${scriptFace}`;
     const measured = context.measureText(text).width;
     if (measured > maxWidth) context.font = `${Math.floor(size * maxWidth / measured)}px ${scriptFace}`;
+    context.lineJoin = 'round';
+    context.lineWidth = wide ? 1.8 : 2.8;
+    context.strokeText(text, x, y);
     context.fillText(text, x, y);
   }
 
@@ -40,19 +43,19 @@ function sampleGreeting(wide, artHeight, paletteLength) {
   const pixels = context.getImageData(0, 0, ART_WIDTH, artHeight).data;
   const random = createRandom(231220);
   const particles = [];
-  const step = wide ? 2 : 3;
+  const step = 2;
   for (let row = 1; row <= artHeight - step; row += step) {
     for (let column = 1; column <= ART_WIDTH - step; column += step) {
       const x = column + Math.floor(random() * step);
       const y = row + Math.floor(random() * step);
       const alpha = pixels[4 * (y * ART_WIDTH + x) + 3] / 255;
-      if (alpha < 0.21) continue;
+      if (alpha < 0.16) continue;
       const bright = random();
       particles.push({
         x, y, alpha, phase: random() * Math.PI * 2,
-        size: 0.45 + bright * 0.78,
+        size: (wide ? 0.45 : 0.62) + bright * (wide ? 0.78 : 0.92),
         tint: Math.floor(random() ** 1.24 * paletteLength),
-        spark: bright > 0.981,
+        spark: bright > (wide ? 0.981 : 0.972),
         order: (x + random() * 11 + 0.046 * y) / (ART_WIDTH + 25),
       });
     }
@@ -98,10 +101,10 @@ export function createGreeting(canvas, theme = {}) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const artWidth = wide ? Math.min(w * 0.285, 447) : Math.min(w * 0.70, h * 0.37, 334);
+      const artWidth = wide ? Math.min(w * 0.285, 447) : Math.min(w * 0.76, h * 0.40, 356);
       scale = artWidth / ART_WIDTH;
       left = wide ? w - artWidth - Math.max(18, Math.min(w * 0.035, 64)) : (w - artWidth) / 2;
-      top = h * (wide ? 0.48 : 0.852) - artHeight * scale * 0.50;
+      top = h * (wide ? 0.48 : 0.835) - artHeight * scale * 0.50;
       lastTime = -1;
     },
     render(time, intro, immediate = false) {
@@ -115,17 +118,17 @@ export function createGreeting(canvas, theme = {}) {
       if (intro <= cue.greeting) return;
 
       const progress = (intro - cue.greeting) / (INTRO_END - cue.greeting);
-      const dotScale = Math.min(1.26, Math.max(0.61, scale * 2.35));
+      const dotScale = Math.min(1.38, Math.max(0.76, scale * 2.55));
       for (const particle of particles) {
         const age = progress - particle.order;
         if (age < 0) break;
         const reveal = Math.min(1, age * 42);
         const ink = progress < 1 ? Math.exp(-age * 66) : 0;
-        const twinkle = 0.72 + 0.28 * Math.sin(time * 2.55 + particle.phase);
+        const twinkle = 0.76 + 0.24 * Math.sin(time * 2.55 + particle.phase);
         const x = left + (particle.x + Math.cos(particle.phase) * ink * 7) * scale;
         const y = top + (particle.y + Math.sin(particle.phase) * ink * 9) * scale;
         const dot = particle.size * dotScale * (1 + ink * 0.55);
-        context.globalAlpha = Math.min(1, particle.alpha * reveal * (0.34 + twinkle * 0.53 + ink * 0.61));
+        context.globalAlpha = Math.min(1, particle.alpha * reveal * (0.48 + twinkle * 0.52 + ink * 0.55));
         context.fillStyle = palette[particle.tint];
         context.fillRect(x - dot / 2, y - dot / 2, dot, dot);
         if (particle.spark || ink > 0.46) {

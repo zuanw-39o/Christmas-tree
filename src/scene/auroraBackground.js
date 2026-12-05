@@ -101,9 +101,10 @@ const fragmentShader = /* glsl */ `
       vec3(0.72, 0.97, 1.29) * 0.30;
     aurora += curtain(uv, drift * 0.83, 12.1, 0.43, 0.26) *
       vec3(0.72, 0.85, 1.40) * 0.17;
-    float sideLight = 0.54 + 0.46 * smoothstep(0.10, 0.47, abs(uv.x - 0.50));
+    float portraitBoost = mix(1.0, 1.32, smoothstep(1.05, 0.55, uAspect));
+    float sideLight = mix(0.54 + 0.46 * smoothstep(0.10, 0.47, abs(uv.x - 0.50)), 0.92, smoothstep(1.05, 0.55, uAspect));
     float mist = fbm(vec2(wide.x * 2.6 + 2.0, uv.y * 3.0 - drift * 0.22));
-    col += (aurora * sideLight * 1.28 + vec3(0.006, 0.033, 0.033) * horizon * mist * 0.72) * skyglow;
+    col += (aurora * sideLight * 1.28 * portraitBoost + vec3(0.006, 0.033, 0.033) * horizon * mist * 0.72) * skyglow;
 
     float farRidge = 0.145 + 0.164 * terrain(wide.x + 0.9, 2.9) +
       0.047 * smoothstep(0.1, 0.9, abs(wide.x));

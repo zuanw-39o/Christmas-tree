@@ -153,7 +153,9 @@ const vertexShader = /* glsl */ `
     }
     vec4 mv = modelViewMatrix * vec4(point, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = size * uDpr * clamp(13.5 / max(1.0, -mv.z), 0.55, 1.9);
+    float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.55, 1.55);
+    float maxPoint = uTrail > 0.5 ? 24.0 * uDpr : 11.5 * uDpr;
+    gl_PointSize = min(size * uDpr * perspectiveScale, maxPoint);
   }
 `;
 
@@ -169,6 +171,7 @@ const fragmentShader = /* glsl */ `
     vec2 p = gl_PointCoord * 2.0 - 1.0;
     p.y = -p.y;
     float radius = length(p);
+    if (radius > 1.0) discard;
     float alpha;
     if (uTrail > 0.5) {
       float along = dot(p, vDirection);
@@ -187,8 +190,8 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export function createTreeSystem(scene) {
-  const data = createTreeData();
+export function createTreeSystem(scene, theme) {
+  const data = createTreeData(theme);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
   geometry.setAttribute('aColor', new THREE.BufferAttribute(data.colors, 3));

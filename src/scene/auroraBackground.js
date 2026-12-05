@@ -14,6 +14,9 @@ const fragmentShader = /* glsl */ `
   uniform float uIntro;
   uniform float uAspect;
   uniform vec2 uSize;
+  uniform vec3 uAuroraLower;
+  uniform vec3 uAuroraMiddle;
+  uniform vec3 uAuroraUpper;
   varying vec2 vUv;
 
   float hash(vec2 point) {
@@ -31,8 +34,8 @@ const fragmentShader = /* glsl */ `
   }
 
   float fbm(vec2 p) {
-    return 0.55 * noise(p) + 0.28 * noise(p * 2.1 + 7.2) +
-      0.12 * noise(p * 4.6 - 3.2) + 0.05 * noise(p * 9.3 + 2.8);
+    return 0.58 * noise(p) + 0.29 * noise(p * 2.1 + 7.2) +
+      0.13 * noise(p * 4.6 - 3.2);
   }
 
   vec3 stars(vec2 uv, float scale, float cutoff, float salt) {
@@ -65,9 +68,9 @@ const fragmentShader = /* glsl */ `
     float veil = exp(-max(y, 0.0) * (10.0 + (1.0 - silk) * 7.0)) * smoothstep(-0.045, 0.038, y);
     float hem = exp(-abs(y - 0.013) * 39.0) * 0.23;
     float fold = 0.35 + 0.65 * fbm(vec2(x * 5.0 + offset, 9.4 + drift * 0.9));
-    vec3 lower = vec3(0.008, 0.238, 0.123);
-    vec3 middle = vec3(0.013, 0.119, 0.162);
-    vec3 upper = vec3(0.106, 0.055, 0.224);
+    vec3 lower = uAuroraLower;
+    vec3 middle = uAuroraMiddle;
+    vec3 upper = uAuroraUpper;
     vec3 tint = mix(lower, middle, smoothstep(0.0, 0.154, y));
     tint = mix(tint, upper, smoothstep(0.075, 0.28, y) * (0.40 + 0.60 * ripple));
     return tint * (veil + hem) * shimmer * fold;
@@ -119,7 +122,7 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
-export function createAuroraBackground() {
+export function createAuroraBackground(theme = {}) {
   const scene = new THREE.Scene();
   const camera = new THREE.Camera();
   const uniforms = {
@@ -127,6 +130,9 @@ export function createAuroraBackground() {
     uIntro: { value: 0 },
     uAspect: { value: 1 },
     uSize: { value: new THREE.Vector2(1, 1) },
+    uAuroraLower: { value: new THREE.Vector3(...(theme.auroraLower ?? [0.008, 0.238, 0.123])) },
+    uAuroraMiddle: { value: new THREE.Vector3(...(theme.auroraMiddle ?? [0.013, 0.119, 0.162])) },
+    uAuroraUpper: { value: new THREE.Vector3(...(theme.auroraUpper ?? [0.106, 0.055, 0.224])) },
   };
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false,

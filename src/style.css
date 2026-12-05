@@ -199,3 +199,19 @@ body {
   font-size: 11px;
   dominant-baseline: central;
 }
+
+.noel-signature {
+  position: absolute;
+  right: max(clamp(16px, 3.5vw, 52px), env(safe-area-inset-right));
+  bottom: max(clamp(14px, 3vh, 32px), env(safe-area-inset-bottom));
+  font-size: clamp(11px, 1.25vw, 13px);
+  letter-spacing: 0.1em;
+  color: rgba(226, 234, 245, 0.56);
+  text-shadow: 0 1px 8px rgba(2, 4, 10, 0.9);
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+
+.noel-signature.is-visible {
+  opacity: 1;
+}

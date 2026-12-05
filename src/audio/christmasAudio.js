@@ -88,32 +88,47 @@ export function createChristmasAudio() {
     timer = window.setInterval(schedule, 70);
   }
 
+  async function play() {
+    if (disposed) return false;
+    if (bus) return true;
+    const change = ++generation;
+    requested = true;
+    const Audio = window.AudioContext ?? window.webkitAudioContext;
+    if (!Audio) {
+      requested = false;
+      return false;
+    }
+    try {
+      context ??= new Audio();
+      if (context.state !== 'running') {
+        await context.resume();
+      }
+      if (change === generation && context.state === 'running' && !bus) {
+        start();
+      } else if (change === generation && context.state !== 'running') {
+        requested = false;
+      }
+    } catch {
+      if (change === generation) {
+        requested = false;
+        stop();
+      }
+    }
+    return Boolean(bus);
+  }
+
   return {
     get playing() { return Boolean(bus); },
+    play,
     async toggle() {
       if (disposed) return false;
-      const change = ++generation;
-      requested = !requested;
-      if (!requested) {
+      if (requested || bus) {
+        generation++;
+        requested = false;
         stop();
         return false;
       }
-      const Audio = window.AudioContext ?? window.webkitAudioContext;
-      if (!Audio) {
-        requested = false;
-        return false;
-      }
-      try {
-        context ??= new Audio();
-        await context.resume();
-        if (change === generation) start();
-      } catch {
-        if (change === generation) {
-          requested = false;
-          stop();
-        }
-      }
-      return Boolean(bus);
+      return play();
     },
     dispose() {
       disposed = true;

@@ -31,7 +31,7 @@ function highlight(code, line) {
   }
 }
 
-export function createCodeOverlay(container, { toggleMusic, toggleMinimal }) {
+export function createCodeOverlay(container, { toggleMusic, toggleMinimal, signature = '' }) {
   const overlay = document.createElement('div');
   overlay.className = 'noel-ui';
   overlay.innerHTML = `
@@ -49,6 +49,7 @@ export function createCodeOverlay(container, { toggleMusic, toggleMinimal }) {
     <svg class="star-guide" viewBox="0 0 98 61" aria-hidden="true">
       <path d="M94 7 C72 0 59 33 33 39 Q18 43 5 37 M16 30 Q10 34 4 37 Q9 41 14 47" />
     </svg>
+    <footer class="noel-signature" aria-label="署名"></footer>
   `;
   const panel = overlay.querySelector('.code-panel');
   const list = overlay.querySelector('.code-lines');
@@ -71,6 +72,11 @@ export function createCodeOverlay(container, { toggleMusic, toggleMinimal }) {
   const minimalButton = overlay.querySelector('.minimal-toggle');
   minimalButton.addEventListener('click', toggleMinimal);
   const guide = overlay.querySelector('.star-guide');
+  const signatureNode = overlay.querySelector('.noel-signature');
+  if (signature) {
+    signatureNode.textContent = signature;
+    signatureNode.classList.add('is-visible');
+  }
 
   const feedback = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   feedback.classList.add('hover-feedback');

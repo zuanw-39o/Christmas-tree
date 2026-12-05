@@ -5,9 +5,9 @@ const ART_WIDTH = 720;
 const WIDE_ART_HEIGHT = 208;
 const NARROW_ART_HEIGHT = 395;
 const scriptFace = "'Snell Roundhand', 'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive";
-const palette = ['#fff3cf', '#ffdca0', '#f8f2dd', '#a4ddd9'];
+const defaultPalette = ['#fff3cf', '#ffdca0', '#f8f2dd', '#a4ddd9'];
 
-function sampleGreeting(wide, artHeight) {
+function sampleGreeting(wide, artHeight, paletteLength) {
   const source = document.createElement('canvas');
   source.width = ART_WIDTH;
   source.height = artHeight;
@@ -51,7 +51,7 @@ function sampleGreeting(wide, artHeight) {
       particles.push({
         x, y, alpha, phase: random() * Math.PI * 2,
         size: 0.45 + bright * 0.78,
-        tint: Math.floor(random() ** 1.24 * palette.length),
+        tint: Math.floor(random() ** 1.24 * paletteLength),
         spark: bright > 0.981,
         order: (x + random() * 11 + 0.046 * y) / (ART_WIDTH + 25),
       });
@@ -74,7 +74,8 @@ function createSpark() {
   return sprite;
 }
 
-export function createGreeting(canvas) {
+export function createGreeting(canvas, theme = {}) {
+  const palette = theme.greetingPalette?.length ? theme.greetingPalette : defaultPalette;
   const context = canvas.getContext('2d');
   const sprite = createSpark();
   const layouts = new Map();
@@ -90,7 +91,7 @@ export function createGreeting(canvas) {
   return {
     resize(w, h, dpr, wide) {
       const artHeight = wide ? WIDE_ART_HEIGHT : NARROW_ART_HEIGHT;
-      if (!layouts.has(wide)) layouts.set(wide, sampleGreeting(wide, artHeight));
+      if (!layouts.has(wide)) layouts.set(wide, sampleGreeting(wide, artHeight, palette.length));
       particles = layouts.get(wide);
       width = w;
       height = h;

@@ -41,7 +41,14 @@ function branchPoint(tier, branch, along, side) {
   return [cos * reach - sin * twist, y, sin * reach + cos * twist];
 }
 
-export function createTreeData() {
+export function createTreeData(theme = {}) {
+  const silverRgb = theme.silver ?? [0.79, 0.96, 1.19];
+  const goldRgb = theme.gold ?? [1.25, 0.79, 0.35];
+  const blueCore = theme.blueCore ?? [0.60, 1.43, 2.75];
+  const blueHalo = theme.blueHalo ?? [0.065, 0.39, 0.99];
+  const rubyRgb = theme.ruby ?? [0.42, 0.03, 0.08];
+  const copperRgb = theme.copper ?? [1.0, 0.38, 0.15];
+  const starRgb = theme.star ?? [1.38, 1.01, 0.52];
   const random = createRandom(124199);
   const positions = [];
   const colors = [];
@@ -69,7 +76,11 @@ export function createTreeData() {
     const glint = random();
     const light = 0.10 + 0.30 * glint ** 3 + (glint > 0.985 ? 0.70 : 0);
     const ice = between(0.63, 1.0);
-    add(particleKind.silver, point, [light * 0.79 * ice, light * (0.91 + 0.11 * ice), light * 1.19],
+    add(particleKind.silver, point, [
+      light * silverRgb[0] * ice,
+      light * silverRgb[1] * (0.94 + 0.08 * ice),
+      light * silverRgb[2],
+    ],
       between(0.9, 2.0) + glint ** 4 * 1.05, (point[1] - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
   }
 
@@ -82,8 +93,9 @@ export function createTreeData() {
     const radius = radiusAt(level) * 0.94 + 0.058 * strand * Math.cos(angle * 6.0) + between(-0.047, 0.047);
     const y = heightAt(level) - 0.06 + strand * 0.056 * weave + between(-0.046, 0.046);
     const light = between(0.21, 0.66) + (random() < 0.07 ? 0.61 : 0);
+    const goldWarm = between(0.86, 1.14);
     add(particleKind.gold, [Math.cos(angle) * radius, y, Math.sin(angle) * radius],
-      [light * 1.25, light * between(0.68, 0.90), light * between(0.25, 0.46)], between(1.15, 2.32), along);
+      [light * goldRgb[0], light * goldRgb[1] * goldWarm, light * goldRgb[2] * goldWarm], between(1.15, 2.32), along);
   }
 
   function ornamentPosition(index, count, offset, start, span, radiusScale) {
@@ -99,7 +111,7 @@ export function createTreeData() {
     anchors.push({ point, label: 'blue.light()', color: '#8ed9ff', order, kind: particleKind.blue });
     for (let j = 0; j < 6; j++) {
       const position = point.map((value) => value + (j === 0 ? 0 : between(-0.045, 0.045)));
-      add(particleKind.blue, position, j === 0 ? [0.60, 1.43, 2.75] : [0.065, 0.39, 0.99],
+      add(particleKind.blue, position, j === 0 ? blueCore : blueHalo,
         j === 0 ? between(3.5, 4.8) : between(1.1, 2.2), order);
     }
   }
@@ -117,8 +129,9 @@ export function createTreeData() {
       const x = Math.cos(angle) * reach;
       const z = Math.sin(angle) * reach;
       const highlight = Math.max(0, 0.73 * y + 0.64 * Math.cos(angle - radial) * reach) ** 4;
+      const rubyTone = between(0.75, 1.22);
       add(particleKind.ruby, [point[0] + size * x, point[1] + size * y, point[2] + size * z],
-        [between(0.30, 0.51) + highlight * 0.85, 0.020 + highlight * 0.30, 0.06 + highlight * 0.31],
+        [rubyRgb[0] * rubyTone + highlight * 0.85, rubyRgb[1] * rubyTone + highlight * 0.30, rubyRgb[2] * rubyTone + highlight * 0.31],
         between(1.15, 2.18) + highlight * 0.48, order);
     }
   }
@@ -129,7 +142,7 @@ export function createTreeData() {
     const radius = between(0.05, 0.22) * (1 + (1 - height) ** 5 * 0.98);
     const light = between(0.14, 0.61);
     add(particleKind.copper, [Math.cos(angle) * radius, -3.43 + height * 1.15, Math.sin(angle) * radius],
-      [light, light * 0.38, light * 0.15], between(0.95, 2.0), height);
+      [light * copperRgb[0], light * copperRgb[1], light * copperRgb[2]], between(0.95, 2.0), height);
   }
 
   const outline = Array.from({ length: 10 }, (_, index) => {
@@ -149,7 +162,7 @@ export function createTreeData() {
     const y = (from[1] + (to[1] - from[1]) * mix) * inset + between(-0.015, 0.015);
     const z = face * (0.055 + (1 - inset) * 0.047) + between(-0.026, 0.026);
     const light = core ? between(0.20, 0.70) : between(0.46, 1.30);
-    add(particleKind.star, [x, STAR_Y + y, z], [light * 1.38, light * 1.01, light * 0.52],
+    add(particleKind.star, [x, STAR_Y + y, z], [light * starRgb[0], light * starRgb[1], light * starRgb[2]],
       between(1.4, 2.8), (y + 0.44) / 0.94);
   }
 

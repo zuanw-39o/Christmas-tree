@@ -79,8 +79,8 @@ export const THEMES = Object.freeze({
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
-  theme: 'classic',
-  signature: '', // 例如：'For You · 2026' 或 'By 你的名字'
+  theme: 'rose',
+  signature: '风屿',
   minimalOnLoad: true,
   autoplayMusic: true,
 });

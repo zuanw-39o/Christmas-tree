@@ -82,7 +82,8 @@ const fragmentShader = /* glsl */ `
   void main() {
     vec2 uv = vUv;
     vec2 wide = vec2((uv.x - 0.5) * min(uAspect, 2.2), uv.y);
-    float horizon = exp(-pow((uv.y - 0.26) * 3.7, 2.0));
+    float distanceToHorizon = (uv.y - 0.26) * 3.7;
+    float horizon = exp(-(distanceToHorizon * distanceToHorizon));
     vec3 col = vec3(0.00060, 0.00122, 0.00304) + vec3(0.0025, 0.0060, 0.014) * horizon * 0.66;
     float night = smoothstep(0.0, 1.05, uIntro);
     float skyglow = smoothstep(${cue.aurora.toFixed(2)}, 14.8, uIntro);
@@ -99,7 +100,7 @@ const fragmentShader = /* glsl */ `
       vec3(0.72, 0.85, 1.40) * 0.17;
     float sideLight = 0.54 + 0.46 * smoothstep(0.10, 0.47, abs(uv.x - 0.50));
     float mist = fbm(vec2(wide.x * 2.6 + 2.0, uv.y * 3.0 - drift * 0.22));
-    col += (aurora * sideLight + vec3(0.006, 0.033, 0.033) * horizon * mist * 0.72) * skyglow;
+    col += (aurora * sideLight * 1.28 + vec3(0.006, 0.033, 0.033) * horizon * mist * 0.72) * skyglow;
 
     float farRidge = 0.145 + 0.164 * terrain(wide.x + 0.9, 2.9) +
       0.047 * smoothstep(0.1, 0.9, abs(wide.x));

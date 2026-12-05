@@ -84,15 +84,17 @@ const vertexShader = /* glsl */ `
         point = mix(drifting, point, tree);
         tint = mix(tint * vec3(0.89, 1.0, 1.18), tint, tree);
       }
-      intensity = (0.22 * wind * (1.0 - tree) + 0.57 * tree) * flicker;
+      float windWeight = wind * (1.0 - tree);
+      intensity = (0.60 * windWeight + 0.74 * tree) * flicker;
+      size *= 1.0 + 0.15 * windWeight;
     } else if (kind < 1.5) {
-      intensity = reveal(${cue.gold.toFixed(2)}, 1.15, order, 0.34) * (0.60 + 0.15 * flicker);
+      intensity = reveal(${cue.gold.toFixed(2)}, 1.15, order, 0.34) * (0.60 + 0.15 * flicker) * 1.30;
       point.xz *= 1.0 + 0.007 * sin(uTime * 1.2 + order * 37.0);
     } else if (kind < 2.5) {
       intensity = reveal(${cue.blue.toFixed(2)}, 0.53, order, 0.35) *
         (0.51 + 0.42 * pow(0.5 + 0.5 * sin(uTime * 2.2 + 22.0 * order), 2.0));
     } else if (kind < 3.5) {
-      intensity = reveal(${cue.ruby.toFixed(2)}, 0.55, order, 0.40) * (0.65 + 0.20 * flicker);
+      intensity = reveal(${cue.ruby.toFixed(2)}, 0.55, order, 0.40) * (0.65 + 0.20 * flicker) * 1.28;
     } else if (kind < 4.5) {
       intensity = reveal(${cue.copper.toFixed(2)}, 0.5, order, 0.38) * 0.70 * flicker;
     } else if (kind < 5.5) {
@@ -111,7 +113,8 @@ const vertexShader = /* glsl */ `
     }
 
     if (uPulse > -4.0 && kind < 5.5) {
-      float band = exp(-pow((point.y - uPulse) * 2.9, 2.0));
+      float distanceToPulse = (point.y - uPulse) * 2.9;
+      float band = exp(-(distanceToPulse * distanceToPulse));
       tint += vec3(0.30, 0.37, 0.43) * band;
       size *= 1.0 + 0.21 * band;
     }

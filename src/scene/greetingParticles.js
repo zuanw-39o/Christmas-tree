@@ -2,43 +2,49 @@ import { cue, INTRO_END } from '../introTimeline.js';
 import { createRandom } from './treeData.js';
 
 const ART_WIDTH = 720;
-const ART_HEIGHT = 395;
+const WIDE_ART_HEIGHT = 208;
+const NARROW_ART_HEIGHT = 395;
 const scriptFace = "'Snell Roundhand', 'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive";
 const palette = ['#fff3cf', '#ffdca0', '#f8f2dd', '#a4ddd9'];
 
-function sampleGreeting() {
+function sampleGreeting(wide, artHeight) {
   const source = document.createElement('canvas');
   source.width = ART_WIDTH;
-  source.height = ART_HEIGHT;
+  source.height = artHeight;
   const context = source.getContext('2d', { willReadFrequently: true });
   context.fillStyle = '#fff';
   context.strokeStyle = '#fff';
   context.textAlign = 'center';
   context.lineCap = 'round';
 
-  function writeWord(word, size, x, y, maxWidth) {
+  function writeText(text, size, x, y, maxWidth) {
     context.font = `${size}px ${scriptFace}`;
-    const measured = context.measureText(word).width;
+    const measured = context.measureText(text).width;
     if (measured > maxWidth) context.font = `${Math.floor(size * maxWidth / measured)}px ${scriptFace}`;
-    context.fillText(word, x, y);
+    context.fillText(text, x, y);
   }
 
-  writeWord('Merry', 145, 336, 145, 525);
-  writeWord('Christmas', 138, 363, 291, 663);
-  context.lineWidth = 3.2;
-  context.beginPath();
-  context.moveTo(159, 338);
-  context.bezierCurveTo(278, 344, 468, 320, 549, 333);
-  context.bezierCurveTo(605, 343, 552, 365, 498, 358);
-  context.stroke();
+  if (wide) {
+    writeText('Merry Christmas', 112, ART_WIDTH / 2, 135, 680);
+  } else {
+    writeText('Merry', 145, 336, 145, 525);
+    writeText('Christmas', 138, 363, 291, 663);
+    context.lineWidth = 3.2;
+    context.beginPath();
+    context.moveTo(159, 338);
+    context.bezierCurveTo(278, 344, 468, 320, 549, 333);
+    context.bezierCurveTo(605, 343, 552, 365, 498, 358);
+    context.stroke();
+  }
 
-  const pixels = context.getImageData(0, 0, ART_WIDTH, ART_HEIGHT).data;
+  const pixels = context.getImageData(0, 0, ART_WIDTH, artHeight).data;
   const random = createRandom(231220);
   const particles = [];
-  for (let row = 1; row < ART_HEIGHT - 2; row += 3) {
-    for (let column = 1; column < ART_WIDTH - 2; column += 3) {
-      const x = column + Math.floor(random() * 3);
-      const y = row + Math.floor(random() * 3);
+  const step = wide ? 2 : 3;
+  for (let row = 1; row <= artHeight - step; row += step) {
+    for (let column = 1; column <= ART_WIDTH - step; column += step) {
+      const x = column + Math.floor(random() * step);
+      const y = row + Math.floor(random() * step);
       const alpha = pixels[4 * (y * ART_WIDTH + x) + 3] / 255;
       if (alpha < 0.21) continue;
       const bright = random();
@@ -70,8 +76,9 @@ function createSpark() {
 
 export function createGreeting(canvas) {
   const context = canvas.getContext('2d');
-  const particles = sampleGreeting();
   const sprite = createSpark();
+  const layouts = new Map();
+  let particles = [];
   let width = 1;
   let height = 1;
   let scale = 1;
@@ -82,6 +89,9 @@ export function createGreeting(canvas) {
 
   return {
     resize(w, h, dpr, wide) {
+      const artHeight = wide ? WIDE_ART_HEIGHT : NARROW_ART_HEIGHT;
+      if (!layouts.has(wide)) layouts.set(wide, sampleGreeting(wide, artHeight));
+      particles = layouts.get(wide);
       width = w;
       height = h;
       canvas.width = Math.round(w * dpr);
@@ -90,12 +100,14 @@ export function createGreeting(canvas) {
       const artWidth = wide ? Math.min(w * 0.285, 447) : Math.min(w * 0.70, h * 0.37, 334);
       scale = artWidth / ART_WIDTH;
       left = wide ? w - artWidth - Math.max(18, Math.min(w * 0.035, 64)) : (w - artWidth) / 2;
-      top = h * (wide ? 0.48 : 0.852) - ART_HEIGHT * scale * (wide ? 0.53 : 0.50);
+      top = h * (wide ? 0.48 : 0.852) - artHeight * scale * 0.50;
       lastTime = -1;
     },
-    render(time, intro) {
-      if (lastTime >= 0 && time - lastTime < 1 / 42 && Math.abs(intro - lastIntro) < 0.045) return;
-      if (intro <= cue.greeting && lastIntro <= cue.greeting && lastTime >= 0) return;
+    render(time, intro, immediate = false) {
+      if (!immediate && lastTime >= 0) {
+        if (time - lastTime < 1 / 42 && Math.abs(intro - lastIntro) < 0.045) return;
+        if (intro <= cue.greeting && lastIntro <= cue.greeting) return;
+      }
       lastTime = time;
       lastIntro = intro;
       context.clearRect(0, 0, width, height);

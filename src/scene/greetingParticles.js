@@ -1,0 +1,127 @@
+import { cue, INTRO_END } from '../introTimeline.js';
+import { createRandom } from './treeData.js';
+
+const ART_WIDTH = 720;
+const ART_HEIGHT = 395;
+const scriptFace = "'Snell Roundhand', 'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive";
+const palette = ['#fff3cf', '#ffdca0', '#f8f2dd', '#a4ddd9'];
+
+function sampleGreeting() {
+  const source = document.createElement('canvas');
+  source.width = ART_WIDTH;
+  source.height = ART_HEIGHT;
+  const context = source.getContext('2d', { willReadFrequently: true });
+  context.fillStyle = '#fff';
+  context.strokeStyle = '#fff';
+  context.textAlign = 'center';
+  context.lineCap = 'round';
+
+  function writeWord(word, size, x, y, maxWidth) {
+    context.font = `${size}px ${scriptFace}`;
+    const measured = context.measureText(word).width;
+    if (measured > maxWidth) context.font = `${Math.floor(size * maxWidth / measured)}px ${scriptFace}`;
+    context.fillText(word, x, y);
+  }
+
+  writeWord('Merry', 145, 336, 145, 525);
+  writeWord('Christmas', 138, 363, 291, 663);
+  context.lineWidth = 3.2;
+  context.beginPath();
+  context.moveTo(159, 338);
+  context.bezierCurveTo(278, 344, 468, 320, 549, 333);
+  context.bezierCurveTo(605, 343, 552, 365, 498, 358);
+  context.stroke();
+
+  const pixels = context.getImageData(0, 0, ART_WIDTH, ART_HEIGHT).data;
+  const random = createRandom(231220);
+  const particles = [];
+  for (let row = 1; row < ART_HEIGHT - 2; row += 3) {
+    for (let column = 1; column < ART_WIDTH - 2; column += 3) {
+      const x = column + Math.floor(random() * 3);
+      const y = row + Math.floor(random() * 3);
+      const alpha = pixels[4 * (y * ART_WIDTH + x) + 3] / 255;
+      if (alpha < 0.21) continue;
+      const bright = random();
+      particles.push({
+        x, y, alpha, phase: random() * Math.PI * 2,
+        size: 0.45 + bright * 0.78,
+        tint: Math.floor(random() ** 1.24 * palette.length),
+        spark: bright > 0.981,
+        order: (x + random() * 11 + 0.046 * y) / (ART_WIDTH + 25),
+      });
+    }
+  }
+  return particles.sort((a, b) => a.order - b.order);
+}
+
+function createSpark() {
+  const sprite = document.createElement('canvas');
+  sprite.width = sprite.height = 32;
+  const context = sprite.getContext('2d');
+  const glow = context.createRadialGradient(16, 16, 0, 16, 16, 16);
+  glow.addColorStop(0, '#fffaf0');
+  glow.addColorStop(0.18, 'rgba(255, 217, 161, 0.60)');
+  glow.addColorStop(0.48, 'rgba(255, 194, 120, 0.17)');
+  glow.addColorStop(1, 'rgba(255, 194, 120, 0)');
+  context.fillStyle = glow;
+  context.fillRect(0, 0, 32, 32);
+  return sprite;
+}
+
+export function createGreeting(canvas) {
+  const context = canvas.getContext('2d');
+  const particles = sampleGreeting();
+  const sprite = createSpark();
+  let width = 1;
+  let height = 1;
+  let scale = 1;
+  let left = 0;
+  let top = 0;
+  let lastTime = -1;
+  let lastIntro = -1;
+
+  return {
+    resize(w, h, dpr, wide) {
+      width = w;
+      height = h;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const artWidth = wide ? Math.min(w * 0.285, 447) : Math.min(w * 0.70, h * 0.37, 334);
+      scale = artWidth / ART_WIDTH;
+      left = wide ? w - artWidth - Math.max(18, Math.min(w * 0.035, 64)) : (w - artWidth) / 2;
+      top = h * (wide ? 0.48 : 0.852) - ART_HEIGHT * scale * (wide ? 0.53 : 0.50);
+      lastTime = -1;
+    },
+    render(time, intro) {
+      if (lastTime >= 0 && time - lastTime < 1 / 42 && Math.abs(intro - lastIntro) < 0.045) return;
+      if (intro <= cue.greeting && lastIntro <= cue.greeting && lastTime >= 0) return;
+      lastTime = time;
+      lastIntro = intro;
+      context.clearRect(0, 0, width, height);
+      if (intro <= cue.greeting) return;
+
+      const progress = (intro - cue.greeting) / (INTRO_END - cue.greeting);
+      const dotScale = Math.min(1.26, Math.max(0.61, scale * 2.35));
+      for (const particle of particles) {
+        const age = progress - particle.order;
+        if (age < 0) break;
+        const reveal = Math.min(1, age * 42);
+        const ink = progress < 1 ? Math.exp(-age * 66) : 0;
+        const twinkle = 0.72 + 0.28 * Math.sin(time * 2.55 + particle.phase);
+        const x = left + (particle.x + Math.cos(particle.phase) * ink * 7) * scale;
+        const y = top + (particle.y + Math.sin(particle.phase) * ink * 9) * scale;
+        const dot = particle.size * dotScale * (1 + ink * 0.55);
+        context.globalAlpha = Math.min(1, particle.alpha * reveal * (0.34 + twinkle * 0.53 + ink * 0.61));
+        context.fillStyle = palette[particle.tint];
+        context.fillRect(x - dot / 2, y - dot / 2, dot, dot);
+        if (particle.spark || ink > 0.46) {
+          const glow = (7 + 7 * twinkle + 10 * ink) * dotScale;
+          context.globalAlpha = reveal * (0.20 + 0.47 * twinkle + ink * 0.32);
+          context.drawImage(sprite, x - glow / 2, y - glow / 2, glow, glow);
+        }
+      }
+      context.globalAlpha = 1;
+    },
+  };
+}

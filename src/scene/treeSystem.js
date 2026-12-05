@@ -1,0 +1,293 @@
+import * as THREE from 'three';
+import { BURST_DURATION, burstFrame, cue, STAR_READY } from '../introTimeline.js';
+import { createTreeData, particleKind, STAR_Y } from './treeData.js';
+
+const vertexShader = /* glsl */ `
+  attribute vec3 aColor;
+  attribute vec4 aDetail;
+  uniform float uIntro;
+  uniform float uTime;
+  uniform float uDpr;
+  uniform float uBurstTime;
+  uniform float uPulse;
+  uniform float uStarYaw;
+  uniform float uTrail;
+  uniform float uViewportAspect;
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vMorph;
+  varying float vShape;
+  varying vec2 vDirection;
+
+  const float TAU = 6.2831853;
+  const float STAR_Y = ${STAR_Y};
+
+  mat2 rotate2(float angle) {
+    float c = cos(angle);
+    float s = sin(angle);
+    return mat2(c, s, -s, c);
+  }
+
+  float reveal(float start, float spread, float order, float duration) {
+    float at = start + spread * clamp(order, 0.0, 1.0);
+    return smoothstep(at, at + duration, uIntro);
+  }
+
+  vec3 windPosition(float seed, float order) {
+    float flow = fract(seed + (uIntro - ${cue.wind.toFixed(2)}) * (0.097 + 0.05 * order));
+    float a = flow * 16.7 - uIntro * 1.65 + sin(seed * 78.0) * 0.46;
+    float radius = mix(2.92, 0.66, flow) + sin(seed * 155.0) * 0.31;
+    float y = -3.86 + 7.0 * flow + 0.20 * sin(seed * 89.0);
+    return vec3(cos(a) * radius + 0.75 * sin(flow * TAU - 0.65),
+                y, sin(a) * radius);
+  }
+
+  vec3 burstPosition(vec3 point, float elapsed, float seed) {
+    float t = max(0.0, elapsed);
+    float release = 1.0 - exp(-5.4 * t);
+    float settle = 1.0 - smoothstep(2.05 + seed * 0.34, ${BURST_DURATION.toFixed(2)} - (1.0 - seed) * 0.31, t);
+    float force = release * settle;
+    vec2 radial = point.xz;
+    float originalRadius = length(radial);
+    float direction = originalRadius > 0.09 ? atan(radial.y, radial.x) : seed * TAU;
+    direction += force * (2.0 * seed - 1.0) +
+      (5.1 * (1.0 - exp(-0.95 * t)) + 1.1 * t) * settle +
+      force * (0.65 * point.y + 1.15 * sin(t * 1.22 + seed * TAU));
+    float radius = originalRadius + force * (0.55 + 4.35 * pow(seed, 1.5) + 0.42 * abs(point.y));
+    vec2 spread = vec2(cos(direction), sin(direction)) * radius;
+    float lift = (1.1 * sin(seed * 29.0 + t * 1.55) + 0.55 * sin(direction * 0.84)) * force;
+    return vec3(spread.x, point.y * (1.0 + force * (seed * 0.42 - 0.18)) + lift, spread.y);
+  }
+
+  void main() {
+    float kind = aDetail.x;
+    float order = aDetail.z;
+    float seed = aDetail.w;
+    float flicker = 0.83 + 0.17 * sin(uTime * (1.2 + 2.1 * seed) + seed * 61.0);
+    float intensity = 0.0;
+    float size = aDetail.y;
+    vec3 point = position;
+    vec3 tint = aColor;
+    vMorph = 0.0;
+    vShape = seed;
+    vDirection = vec2(1.0, 0.0);
+
+    if (kind < 0.5) {
+      float wind = smoothstep(${cue.wind.toFixed(2)}, 3.4, uIntro) * step(seed, 0.62);
+      float tree = reveal(${cue.silver.toFixed(2)}, 1.88, order, 0.75);
+      if (tree < 0.9999) {
+        float flow = fract(seed + (uIntro - ${cue.wind.toFixed(2)}) * (0.097 + 0.05 * order));
+        wind *= smoothstep(0.0, 0.14, flow) * (1.0 - smoothstep(0.87, 1.0, flow));
+        vec3 drifting = windPosition(seed, order);
+        float spiral = tree * (1.0 - tree);
+        point.xz = rotate2(spiral * (2.8 + seed)) * point.xz;
+        point = mix(drifting, point, tree);
+        tint = mix(tint * vec3(0.89, 1.0, 1.18), tint, tree);
+      }
+      intensity = (0.22 * wind * (1.0 - tree) + 0.57 * tree) * flicker;
+    } else if (kind < 1.5) {
+      intensity = reveal(${cue.gold.toFixed(2)}, 1.15, order, 0.34) * (0.60 + 0.15 * flicker);
+      point.xz *= 1.0 + 0.007 * sin(uTime * 1.2 + order * 37.0);
+    } else if (kind < 2.5) {
+      intensity = reveal(${cue.blue.toFixed(2)}, 0.53, order, 0.35) *
+        (0.51 + 0.42 * pow(0.5 + 0.5 * sin(uTime * 2.2 + 22.0 * order), 2.0));
+    } else if (kind < 3.5) {
+      intensity = reveal(${cue.ruby.toFixed(2)}, 0.55, order, 0.40) * (0.65 + 0.20 * flicker);
+    } else if (kind < 4.5) {
+      intensity = reveal(${cue.copper.toFixed(2)}, 0.5, order, 0.38) * 0.70 * flicker;
+    } else if (kind < 5.5) {
+      float star = reveal(${cue.star.toFixed(2)} + 0.15, 0.62, order, 0.55);
+      point.xz = rotate2(-uStarYaw) * point.xz;
+      point.y = STAR_Y + (point.y - STAR_Y) * (0.58 + star * 0.42);
+      intensity = star * (0.42 + 0.15 * flicker);
+    } else if (kind < 6.5) {
+      float ring = clamp((uIntro - ${cue.star.toFixed(2)} - 0.28 * order) / 1.77, 0.0, 1.0);
+      float radius = 0.22 + 2.34 * (1.0 - pow(1.0 - ring, 2.0));
+      point.xz *= radius;
+      point.y += STAR_Y - 0.16 + ring * 0.24;
+      intensity = smoothstep(0.0, 0.11, ring) * pow(1.0 - ring, 1.37) * 0.80 * flicker;
+    } else {
+      intensity = reveal(${cue.silver.toFixed(2)}, 0.60, order, 1.1) * 0.68 * flicker;
+    }
+
+    if (uPulse > -4.0 && kind < 5.5) {
+      float band = exp(-pow((point.y - uPulse) * 2.9, 2.0));
+      tint += vec3(0.30, 0.37, 0.43) * band;
+      size *= 1.0 + 0.21 * band;
+    }
+
+    if (uBurstTime >= 0.0 && (kind < 5.5 || kind > 6.5)) {
+      float t = uBurstTime;
+      float sampledTime = t - uTrail * (0.04 + seed * 0.14);
+      vec3 home = point;
+      point = burstPosition(home, sampledTime, seed);
+      float flares = smoothstep(0.35, 1.12, t) * (1.0 - smoothstep(2.40, 4.52, t));
+      vMorph = flares * smoothstep(0.23, 0.90, seed);
+      size *= 1.0 + 1.26 * vMorph;
+      tint = mix(tint, tint * 0.50 + vec3(0.32, 0.38, 0.60),
+        flares * (0.32 + 0.34 * seed));
+      intensity *= 1.0 + 0.30 * flares;
+      if (uTrail > 0.5) {
+        vec4 now = projectionMatrix * modelViewMatrix * vec4(burstPosition(home, t, seed), 1.0);
+        vec4 then = projectionMatrix * modelViewMatrix * vec4(point, 1.0);
+        vec2 difference = now.xy / max(0.01, now.w) - then.xy / max(0.01, then.w);
+        difference.x *= uViewportAspect;
+        if (length(difference) > 0.0001) vDirection = normalize(difference);
+        size = mix(4.5, 14.0, seed) * (0.55 + flares * 0.83);
+        intensity *= 0.28 * smoothstep(0.0, 0.24, t) *
+          (1.0 - smoothstep(3.65, 5.1, t)) * step(0.68, seed);
+      }
+    } else if (uTrail > 0.5) {
+      intensity = 0.0;
+    }
+
+    vAlpha = intensity;
+    vColor = tint;
+    if (vAlpha < 0.001) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 1.0;
+      return;
+    }
+    vec4 mv = modelViewMatrix * vec4(point, 1.0);
+    gl_Position = projectionMatrix * mv;
+    gl_PointSize = size * uDpr * clamp(13.5 / max(1.0, -mv.z), 0.55, 1.9);
+  }
+`;
+
+const fragmentShader = /* glsl */ `
+  uniform float uTrail;
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vMorph;
+  varying float vShape;
+  varying vec2 vDirection;
+
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0;
+    p.y = -p.y;
+    float radius = length(p);
+    float alpha;
+    if (uTrail > 0.5) {
+      float along = dot(p, vDirection);
+      float across = dot(p, vec2(-vDirection.y, vDirection.x));
+      alpha = exp(-abs(across) * 13.0) * smoothstep(-0.91, 0.52, along) *
+        (1.0 - smoothstep(0.45, 0.93, along));
+    } else {
+      float core = exp(-radius * radius * 3.15) * (1.0 - smoothstep(0.56, 1.0, radius));
+      float ray = exp(-min(abs(p.x), abs(p.y)) * 13.0) * (1.0 - smoothstep(0.13, 0.99, radius));
+      float treeWidth = mix(0.68, 0.06, fract((p.y + 0.86) * 1.75));
+      float fir = (1.0 - smoothstep(treeWidth - 0.10, treeWidth + 0.05, abs(p.x))) *
+        smoothstep(-0.88, -0.68, p.y) * (1.0 - smoothstep(0.60, 0.84, p.y));
+      alpha = mix(core, mix(ray, fir, step(0.88, vShape)) * 0.85 + core * 0.33, vMorph);
+    }
+    gl_FragColor = vec4(vColor, alpha * vAlpha);
+  }
+`;
+
+export function createTreeSystem(scene) {
+  const data = createTreeData();
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(data.colors, 3));
+  geometry.setAttribute('aDetail', new THREE.BufferAttribute(data.details, 4));
+
+  const uniforms = {
+    uIntro: { value: 0 },
+    uTime: { value: 0 },
+    uDpr: { value: 1 },
+    uBurstTime: { value: -1 },
+    uPulse: { value: -5 },
+    uStarYaw: { value: 0 },
+    uViewportAspect: { value: 1 },
+  };
+  const createMaterial = (trail) => new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uTrail: { value: trail } },
+    vertexShader,
+    fragmentShader,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const material = createMaterial(0);
+  const trailMaterial = createMaterial(1);
+  const points = new THREE.Points(geometry, material);
+  const trails = new THREE.Points(geometry, trailMaterial);
+  points.frustumCulled = false;
+  trails.frustumCulled = false;
+  points.renderOrder = 1;
+  scene.add(trails, points);
+
+  const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
+  const starCollider = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), hitMaterial);
+  const canopyCollider = new THREE.Mesh(new THREE.ConeGeometry(2.85, 5.65, 24), hitMaterial);
+  starCollider.position.y = STAR_Y;
+  canopyCollider.position.y = -0.18;
+  [starCollider, canopyCollider].forEach((collider) => {
+    collider.visible = false;
+    collider.updateMatrixWorld();
+    scene.add(collider);
+  });
+
+  const anchors = data.anchors.map((anchor) => ({
+    ...anchor,
+    point: new THREE.Vector3(...anchor.point),
+  }));
+  let burstStart = -1;
+  let pulseStart = -1;
+  let burst = burstFrame(-1);
+
+  return {
+    particleCount: data.count,
+    starCollider,
+    canopyCollider,
+    anchors,
+    ready: (intro) => intro >= STAR_READY && burst.state === 'idle',
+    decorationVisible(anchor, intro) {
+      const start = anchor.kind === particleKind.blue ? cue.blue : cue.ruby;
+      return intro > start + 0.55 * anchor.order + 0.18;
+    },
+    startBurst(time, intro) {
+      if (intro < STAR_READY || burst.state !== 'idle') return false;
+      burstStart = time;
+      burst = burstFrame(0);
+      return true;
+    },
+    startPulse(time) {
+      pulseStart = time;
+    },
+    resetEffects() {
+      burstStart = -1;
+      pulseStart = -1;
+      burst = burstFrame(-1);
+    },
+    get burst() {
+      return burst;
+    },
+    resize(dpr, aspect) {
+      uniforms.uDpr.value = dpr;
+      uniforms.uViewportAspect.value = aspect;
+    },
+    update(time, intro, camera) {
+      const elapsed = burstStart < 0 ? -1 : time - burstStart;
+      burst = burstFrame(elapsed);
+      if (burst.state === 'idle') burstStart = -1;
+      trails.visible = burst.state !== 'idle';
+      uniforms.uBurstTime.value = trails.visible ? elapsed : -1;
+      uniforms.uIntro.value = intro;
+      uniforms.uTime.value = time;
+      uniforms.uStarYaw.value = Math.atan2(camera.position.x, camera.position.z);
+      const pulse = pulseStart < 0 ? -1 : (time - pulseStart) / 1.72;
+      uniforms.uPulse.value = pulse >= 0 && pulse < 1 ? -3.9 + pulse * 8.1 : -5;
+    },
+    dispose() {
+      scene.remove(points, trails, starCollider, canopyCollider);
+      geometry.dispose();
+      material.dispose();
+      trailMaterial.dispose();
+      hitMaterial.dispose();
+      starCollider.geometry.dispose();
+      canopyCollider.geometry.dispose();
+    },
+  };
+}

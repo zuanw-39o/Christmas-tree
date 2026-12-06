@@ -61,7 +61,7 @@ composer.addPass(new RenderPass(aurora.scene, aurora.camera));
 const treePass = new RenderPass(scene, camera);
 treePass.clear = false;
 composer.addPass(treePass);
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.48, 0.58, 0.36);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.45, 0.52);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
@@ -81,6 +81,8 @@ const treeCameraPos = new THREE.Vector3(0, 0.95, 13.6);
 const treeCameraTarget = new THREE.Vector3(0, 0.03, 0);
 
 let bounds;
+let lastWidth = 0;
+let lastHeight = 0;
 let distance = 13.6;
 let pointer = null;
 let pointerDirty = false;
@@ -195,17 +197,19 @@ function applyGateCamera() {
 }
 
 function resize() {
-  const nextBounds = canvas.getBoundingClientRect();
+  const nextBounds = app.getBoundingClientRect();
   const { width, height } = nextBounds;
   if (!width || !height) return;
   bounds = nextBounds;
+  lastWidth = width;
+  lastHeight = height;
   const aspect = width / height;
   const wide = width >= 820 && aspect >= 1.05;
   const rawDpr = window.devicePixelRatio || 1;
-  const renderDpr = width <= 600 ? Math.min(rawDpr, 2.2) : Math.min(rawDpr, 1.5);
-  const uiDpr = Math.min(rawDpr, 2.2);
+  const renderDpr = width <= 600 ? Math.min(rawDpr, 2.0) : Math.min(rawDpr, 1.5);
+  const uiDpr = Math.min(rawDpr, 2.0);
   const targetY = wide ? 0.03 : -0.95;
-  const nextDistance = wide ? 13.6 : Math.max(14.8, 7.6 / aspect);
+  const nextDistance = wide ? 13.6 : Math.max(15.2, 7.9 / aspect);
 
   treeCameraTarget.set(0, targetY, 0);
   treeCameraPos.set(0, 0.95 + targetY - 0.03, nextDistance);
@@ -406,6 +410,11 @@ controls.addEventListener('end', () => { rotateAfter = time + 0.8; });
 const glideTarget = new THREE.Vector3();
 
 function animate(timestamp) {
+  const cw = app.clientWidth;
+  const ch = app.clientHeight;
+  if (cw > 0 && ch > 0 && (Math.abs(cw - lastWidth) > 0.5 || Math.abs(ch - lastHeight) > 0.5)) {
+    resize();
+  }
   const previousTime = time;
   time = Math.max(previousTime, (timestamp - startedAt) / 1000);
 
@@ -453,6 +462,13 @@ if (launched) {
   void initAutoplayMusic();
 }
 window.addEventListener('resize', resize);
+window.addEventListener('load', resize);
+window.addEventListener('orientationchange', resize);
+window.addEventListener('pageshow', resize);
+window.visualViewport?.addEventListener('resize', resize);
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(() => resize()).observe(app);
+}
 window.__NOEL_APP__ = {
   getState() {
     return {

@@ -129,10 +129,10 @@ const vertexShader = /* glsl */ `
       point.y = STAR_Y + (point.y - STAR_Y) * (0.58 + star * 0.42);
       intensity = star * (0.42 + 0.15 * flicker);
       if (uGate > 0.001) {
-        vec3 seedStar = vec3(point.x * 0.42, -0.35 + (point.y - STAR_Y) * 0.42 + 0.06 * sin(uTime * 1.6), point.z * 0.42);
+        vec3 seedStar = vec3(point.x * 0.44, -0.35 + (point.y - STAR_Y) * 0.44 + 0.06 * sin(uTime * 1.6), point.z * 0.44);
         point = mix(point, seedStar, uGate);
-        intensity = mix(intensity, (0.72 + 0.25 * sin(uTime * 2.2 + seed * 12.0)) * flicker, uGate);
-        size = mix(size, mix(1.3, 2.5, seed), uGate);
+        intensity = mix(intensity, (0.50 + 0.16 * sin(uTime * 2.2 + seed * 12.0)) * flicker, uGate);
+        size = mix(size, mix(1.05, 1.95, seed), uGate);
       }
     } else if (kind < 6.5) {
       float ring = clamp((uIntro - ${cue.star.toFixed(2)} - 0.28 * order) / 1.77, 0.0, 1.0);
@@ -185,9 +185,9 @@ const vertexShader = /* glsl */ `
     }
     vec4 mv = modelViewMatrix * vec4(point, 1.0);
     gl_Position = projectionMatrix * mv;
-    float portraitLift = mix(1.0, 1.18, smoothstep(1.0, 0.5, uViewportAspect));
-    float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.55, 1.55) * portraitLift;
-    float maxPoint = uTrail > 0.5 ? 24.0 * uDpr : 11.5 * uDpr;
+    float portraitLift = mix(1.0, 1.06, smoothstep(1.0, 0.5, uViewportAspect));
+    float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.55, 1.45) * portraitLift;
+    float maxPoint = uTrail > 0.5 ? 20.0 * uDpr : 8.5 * uDpr;
     gl_PointSize = min(size * uDpr * perspectiveScale, maxPoint);
   }
 `;

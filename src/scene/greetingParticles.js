@@ -22,7 +22,7 @@ function sampleGreeting(wide, artHeight, paletteLength) {
     const measured = context.measureText(text).width;
     if (measured > maxWidth) context.font = `${Math.floor(size * maxWidth / measured)}px ${scriptFace}`;
     context.lineJoin = 'round';
-    context.lineWidth = wide ? 1.8 : 2.8;
+    context.lineWidth = wide ? 1.4 : 2.0;
     context.strokeText(text, x, y);
     context.fillText(text, x, y);
   }
@@ -118,22 +118,22 @@ export function createGreeting(canvas, theme = {}) {
       if (intro <= cue.greeting) return;
 
       const progress = (intro - cue.greeting) / (INTRO_END - cue.greeting);
-      const dotScale = Math.min(1.38, Math.max(0.76, scale * 2.55));
+      const dotScale = Math.min(1.28, Math.max(0.68, scale * 2.30));
       for (const particle of particles) {
         const age = progress - particle.order;
         if (age < 0) break;
         const reveal = Math.min(1, age * 42);
         const ink = progress < 1 ? Math.exp(-age * 66) : 0;
-        const twinkle = 0.76 + 0.24 * Math.sin(time * 2.55 + particle.phase);
+        const twinkle = 0.74 + 0.26 * Math.sin(time * 2.55 + particle.phase);
         const x = left + (particle.x + Math.cos(particle.phase) * ink * 7) * scale;
         const y = top + (particle.y + Math.sin(particle.phase) * ink * 9) * scale;
-        const dot = particle.size * dotScale * (1 + ink * 0.55);
-        context.globalAlpha = Math.min(1, particle.alpha * reveal * (0.48 + twinkle * 0.52 + ink * 0.55));
+        const dot = particle.size * dotScale * (1 + ink * 0.45);
+        context.globalAlpha = Math.min(1, particle.alpha * reveal * (0.40 + twinkle * 0.48 + ink * 0.48));
         context.fillStyle = palette[particle.tint];
         context.fillRect(x - dot / 2, y - dot / 2, dot, dot);
-        if (particle.spark || ink > 0.46) {
-          const glow = (7 + 7 * twinkle + 10 * ink) * dotScale;
-          context.globalAlpha = reveal * (0.20 + 0.47 * twinkle + ink * 0.32);
+        if (particle.spark || ink > 0.48) {
+          const glow = (5.5 + 5.0 * twinkle + 7.5 * ink) * dotScale;
+          context.globalAlpha = reveal * (0.16 + 0.36 * twinkle + ink * 0.26);
           context.drawImage(sprite, x - glow / 2, y - glow / 2, glow, glow);
         }
       }

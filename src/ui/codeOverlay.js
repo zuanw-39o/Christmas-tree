@@ -33,7 +33,17 @@ function highlight(code, line) {
 
 export function createCodeOverlay(
   container,
-  { toggleMusic, toggleMinimal, onLaunch, signature = '', gateHeadline = '有一棵圣诞树送给你', showGate = true, theme = {} },
+  {
+    toggleMusic,
+    toggleMinimal,
+    onLaunch,
+    signature = '',
+    recipient = '',
+    gateHeadline = '雪落成冬，树亮成星，愿你平安顺遂',
+    gateButtonText = '点亮',
+    showGate = true,
+    theme = {},
+  },
 ) {
   if (theme.gateAccent) container.style.setProperty('--gate-accent', theme.gateAccent);
   if (theme.gateGlow) container.style.setProperty('--gate-glow', theme.gateGlow);
@@ -57,8 +67,9 @@ export function createCodeOverlay(
       <path d="M94 7 C72 0 59 33 33 39 Q18 43 5 37 M16 30 Q10 34 4 37 Q9 41 14 47" />
     </svg>
     <section class="intro-gate" aria-label="开启圣诞树">
+      <p class="gate-recipient" aria-hidden="true"></p>
       <p class="gate-title"></p>
-      <button type="button" class="gate-button">点击点亮</button>
+      <button type="button" class="gate-button">点亮</button>
       <p class="gate-hint">打开声音，效果更好</p>
     </section>
     <footer class="noel-signature" aria-label="署名"></footer>
@@ -85,9 +96,16 @@ export function createCodeOverlay(
   minimalButton.addEventListener('click', toggleMinimal);
   const guide = overlay.querySelector('.star-guide');
   const gate = overlay.querySelector('.intro-gate');
+  const gateRecipient = overlay.querySelector('.gate-recipient');
   const gateTitle = overlay.querySelector('.gate-title');
   const gateButton = overlay.querySelector('.gate-button');
+  if (recipient) {
+    gateRecipient.textContent = `To ${recipient}`;
+    gateRecipient.removeAttribute('aria-hidden');
+    gateRecipient.classList.add('is-visible');
+  }
   gateTitle.textContent = gateHeadline;
+  gateButton.textContent = gateButtonText;
   gateButton.addEventListener('click', () => onLaunch?.());
   const signatureNode = overlay.querySelector('.noel-signature');
   if (signature) {

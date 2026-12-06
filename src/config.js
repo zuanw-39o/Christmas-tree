@@ -1,9 +1,8 @@
 /**
  * 个性化配置入口：
- * 1. 修改 theme 可一键切换内置配色：'classic' | 'gold' | 'rose' | 'ice' | 'emerald'
- * 2. 修改 signature 可在右下角显示专属署名（留空 '' 则不显示）
- * 3. 也支持通过 URL 参数临时覆盖，方便手机分享不同版本：
- *    例如：?theme=rose&sign=For%20You&minimal=1
+ * 1. 默认配色与文案在 DEFAULT_CONFIG 里修改
+ * 2. 专属暗号短链在 RECIPIENTS 里增删：访问 ?for=代号 即可命中专属配色与文案
+ * 3. 也支持 URL 参数覆盖：?theme=lavender&to=小星&title=自定义文案&sign=风屿
  */
 export const THEMES = Object.freeze({
   classic: {
@@ -19,7 +18,7 @@ export const THEMES = Object.freeze({
     auroraMiddle: [0.013, 0.119, 0.162],
     auroraUpper: [0.106, 0.055, 0.224],
     greetingPalette: ['#fff3cf', '#ffdca0', '#f8f2dd', '#a4ddd9'],
-    gateAccent: 'rgba(176, 212, 245, 0.42)',
+    gateAccent: 'rgba(176, 212, 245, 0.44)',
     gateGlow: 'rgba(130, 188, 240, 0.28)',
     gateBg: 'rgba(20, 34, 58, 0.56)',
   },
@@ -74,6 +73,57 @@ export const THEMES = Object.freeze({
     gateGlow: 'rgba(92, 186, 248, 0.28)',
     gateBg: 'rgba(14, 34, 56, 0.56)',
   },
+  lavender: {
+    name: '薰衣草紫梦',
+    silver: [0.96, 0.82, 1.28],
+    gold: [1.26, 0.94, 1.34],
+    blueCore: [1.55, 1.15, 2.85],
+    blueHalo: [0.58, 0.32, 1.18],
+    ruby: [0.54, 0.18, 0.62],
+    copper: [0.76, 0.46, 0.72],
+    star: [1.34, 1.12, 1.56],
+    auroraLower: [0.14, 0.08, 0.25],
+    auroraMiddle: [0.09, 0.11, 0.26],
+    auroraUpper: [0.18, 0.06, 0.22],
+    greetingPalette: ['#f2e8ff', '#d7bfff', '#fff2fb', '#b8d4ff'],
+    gateAccent: 'rgba(212, 182, 255, 0.48)',
+    gateGlow: 'rgba(166, 122, 245, 0.32)',
+    gateBg: 'rgba(34, 22, 54, 0.56)',
+  },
+  mint: {
+    name: '薄荷雪青',
+    silver: [0.64, 1.16, 1.06],
+    gold: [1.02, 1.32, 1.14],
+    blueCore: [0.65, 2.35, 2.15],
+    blueHalo: [0.14, 0.88, 0.78],
+    ruby: [0.22, 0.64, 0.68],
+    copper: [0.56, 0.78, 0.68],
+    star: [1.18, 1.48, 1.32],
+    auroraLower: [0.01, 0.25, 0.19],
+    auroraMiddle: [0.02, 0.17, 0.22],
+    auroraUpper: [0.05, 0.10, 0.23],
+    greetingPalette: ['#e6fff9', '#b2f2e4', '#ffffff', '#c8f0ff'],
+    gateAccent: 'rgba(156, 240, 222, 0.46)',
+    gateGlow: 'rgba(84, 214, 188, 0.28)',
+    gateBg: 'rgba(14, 42, 40, 0.56)',
+  },
+  sunset: {
+    name: '晚霞橘粉',
+    silver: [1.18, 0.88, 0.78],
+    gold: [1.46, 0.86, 0.42],
+    blueCore: [2.55, 1.38, 1.08],
+    blueHalo: [1.04, 0.42, 0.26],
+    ruby: [0.74, 0.16, 0.24],
+    copper: [1.05, 0.42, 0.20],
+    star: [1.56, 1.14, 0.68],
+    auroraLower: [0.24, 0.09, 0.07],
+    auroraMiddle: [0.18, 0.07, 0.17],
+    auroraUpper: [0.09, 0.06, 0.22],
+    greetingPalette: ['#ffeedb', '#ffc49b', '#ffd2df', '#ffe6b8'],
+    gateAccent: 'rgba(252, 194, 162, 0.48)',
+    gateGlow: 'rgba(242, 140, 108, 0.30)',
+    gateBg: 'rgba(50, 26, 26, 0.56)',
+  },
   emerald: {
     name: '经典森绿',
     silver: [0.34, 1.08, 0.54],
@@ -96,10 +146,28 @@ export const THEMES = Object.freeze({
 export const DEFAULT_CONFIG = Object.freeze({
   theme: 'rose',
   signature: '风屿',
-  recipient: '', // 填写收礼人称呼（也可用网址 ?to=xxx 临时指定），留空则显示“有一棵圣诞树送给你”
+  recipient: '',
+  gateHeadline: '雪落成冬，树亮成星，愿你平安顺遂',
+  gateButtonText: '点亮',
   showGate: true,
   minimalOnLoad: true,
   autoplayMusic: true,
+});
+
+/**
+ * 专属暗号短链映射表（?for=代号）：
+ * 既内置了单字母隐蔽色系暗号（r/i/l/g/m/s/c/e），也可以按人名缩写定制专属文案与颜色。
+ * 示例：xiaoyu: { theme: 'ice', recipient: '小鱼', headline: '雪落成冬，树亮成星，愿你平安顺遂' }
+ */
+export const RECIPIENTS = Object.freeze({
+  r: { theme: 'rose' },
+  i: { theme: 'ice' },
+  l: { theme: 'lavender' },
+  g: { theme: 'gold' },
+  m: { theme: 'mint' },
+  s: { theme: 'sunset' },
+  c: { theme: 'classic' },
+  e: { theme: 'emerald' },
 });
 
 function parseHexToRgb(hex) {
@@ -115,8 +183,16 @@ function parseHexToRgb(hex) {
 
 export function resolveConfig() {
   const params = new URLSearchParams(window.location.search);
-  const themeKey = params.get('theme')?.toLowerCase();
-  const baseTheme = THEMES[themeKey] ?? THEMES[DEFAULT_CONFIG.theme] ?? THEMES.classic;
+  const forKey = params.get('for')?.trim().toLowerCase();
+  const preset = forKey && Object.prototype.hasOwnProperty.call(RECIPIENTS, forKey)
+    ? RECIPIENTS[forKey]
+    : null;
+
+  const themeKey = (params.get('theme') ?? preset?.theme ?? DEFAULT_CONFIG.theme).trim().toLowerCase();
+  const resolvedThemeName = Object.prototype.hasOwnProperty.call(THEMES, themeKey)
+    ? themeKey
+    : DEFAULT_CONFIG.theme;
+  const baseTheme = THEMES[resolvedThemeName] ?? THEMES.rose;
   const theme = {
     ...baseTheme,
     greetingPalette: [...baseTheme.greetingPalette],
@@ -141,19 +217,20 @@ export function resolveConfig() {
     ? DEFAULT_CONFIG.autoplayMusic
     : musicParam !== '0' && musicParam !== 'false';
 
-  const signature = (params.get('sign') ?? DEFAULT_CONFIG.signature).trim().slice(0, 48);
-  const recipient = (params.get('to') ?? DEFAULT_CONFIG.recipient).trim().slice(0, 24);
-  const customTitle = (params.get('title') ?? '').trim().slice(0, 48);
-  const gateHeadline = customTitle || (recipient ? `${recipient}，有一棵圣诞树送给你` : '有一棵圣诞树送给你');
+  const signature = (params.get('sign') ?? preset?.signature ?? DEFAULT_CONFIG.signature).trim().slice(0, 48);
+  const recipient = (params.get('to') ?? preset?.recipient ?? DEFAULT_CONFIG.recipient).trim().slice(0, 24);
+  const gateHeadline = (params.get('title') ?? preset?.headline ?? DEFAULT_CONFIG.gateHeadline).trim().slice(0, 64);
+  const gateButtonText = (preset?.buttonText ?? DEFAULT_CONFIG.gateButtonText).trim().slice(0, 12);
   const skipGateParam = params.get('skipGate');
   const showGate = skipGateParam === '1' || skipGateParam === 'true' ? false : DEFAULT_CONFIG.showGate;
 
   return {
-    themeName: THEMES[themeKey] ? themeKey : DEFAULT_CONFIG.theme,
+    themeName: resolvedThemeName,
     theme,
     signature,
     recipient,
     gateHeadline,
+    gateButtonText,
     showGate,
     minimalOnLoad,
     autoplayMusic,

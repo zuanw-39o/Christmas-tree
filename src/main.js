@@ -51,7 +51,9 @@ const overlay = createCodeOverlay(app, {
   toggleMinimal,
   onLaunch: launchExperience,
   signature: config.signature,
+  recipient: config.recipient,
   gateHeadline: config.gateHeadline,
+  gateButtonText: config.gateButtonText,
   showGate: config.showGate,
   theme: config.theme,
 });

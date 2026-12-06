@@ -12,6 +12,7 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform float uTime;
   uniform float uIntro;
+  uniform float uGate;
   uniform float uAspect;
   uniform vec2 uSize;
   uniform vec3 uAuroraLower;
@@ -88,8 +89,8 @@ const fragmentShader = /* glsl */ `
     float distanceToHorizon = (uv.y - 0.26) * 3.7;
     float horizon = exp(-(distanceToHorizon * distanceToHorizon));
     vec3 col = vec3(0.00060, 0.00122, 0.00304) + vec3(0.0025, 0.0060, 0.014) * horizon * 0.66;
-    float night = smoothstep(0.0, 1.05, uIntro);
-    float skyglow = smoothstep(${cue.aurora.toFixed(2)}, 14.8, uIntro);
+    float night = max(smoothstep(0.0, 1.05, uIntro), uGate * 0.86);
+    float skyglow = max(smoothstep(${cue.aurora.toFixed(2)}, 14.8, uIntro), uGate * 0.28);
     float starFade = smoothstep(0.14, 0.46, uv.y);
     col += (stars(uv, 63.0, 0.80, 12.5) * 0.21 +
             stars(uv, 31.0, 0.87, 43.2) * 0.29 +
@@ -129,6 +130,7 @@ export function createAuroraBackground(theme = {}) {
   const uniforms = {
     uTime: { value: 0 },
     uIntro: { value: 0 },
+    uGate: { value: 0 },
     uAspect: { value: 1 },
     uSize: { value: new THREE.Vector2(1, 1) },
     uAuroraLower: { value: new THREE.Vector3(...(theme.auroraLower ?? [0.008, 0.238, 0.123])) },
@@ -150,9 +152,10 @@ export function createAuroraBackground(theme = {}) {
       uniforms.uAspect.value = width / height;
       uniforms.uSize.value.set(width * dpr, height * dpr);
     },
-    update(time, intro) {
+    update(time, intro, gate = 0) {
       uniforms.uTime.value = time;
       uniforms.uIntro.value = intro;
+      uniforms.uGate.value = gate;
     },
     dispose() {
       geometry.dispose();

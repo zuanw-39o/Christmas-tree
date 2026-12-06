@@ -49,7 +49,11 @@ const audio = createChristmasAudio();
 const overlay = createCodeOverlay(app, {
   toggleMusic,
   toggleMinimal,
+  onLaunch: launchExperience,
   signature: config.signature,
+  gateHeadline: config.gateHeadline,
+  showGate: config.showGate,
+  theme: config.theme,
 });
 
 const composer = new EffectComposer(renderer);
@@ -69,6 +73,13 @@ const activePointers = new Set();
 const clickDistance = 6;
 const anchorDistance = 19;
 const startedAt = performance.now();
+const GATE_TRANSITION_DURATION = 1.65;
+
+const gateCameraPos = new THREE.Vector3(0, 4.1, 12.2);
+const gateCameraTarget = new THREE.Vector3(0, -0.85, 0);
+const treeCameraPos = new THREE.Vector3(0, 0.95, 13.6);
+const treeCameraTarget = new THREE.Vector3(0, 0.03, 0);
+
 let bounds;
 let distance = 13.6;
 let pointer = null;
@@ -79,6 +90,10 @@ let press = null;
 let lastClick = false;
 let rotateAfter = 0;
 let time = 0;
+let launched = !config.showGate;
+let launchAt = launched ? 0 : -1;
+let gateBlend = launched ? 0 : 1;
+let cameraGlideDone = launched;
 let introTime = 0;
 let introSeeking = false;
 let nextPulse = Infinity;
@@ -87,6 +102,12 @@ let starScreenPos = { x: 0, y: 0, visible: false };
 let autoplayPending = false;
 
 overlay.setMinimal(minimalMode);
+overlay.setWaiting(!launched);
+controls.enabled = launched;
+
+function easeOutCubic(t) {
+  return 1 - (1 - t) ** 3;
+}
 
 function project(point) {
   projected.copy(point).project(camera);
@@ -110,6 +131,11 @@ function hits(clientX, clientY, collider) {
 
 function updateHover(force = false) {
   if (!bounds) return;
+  if (!launched || !cameraGlideDone) {
+    canvas.style.cursor = '';
+    overlay.setHover(null, bounds.width, bounds.height);
+    return;
+  }
   const interacting = activePointers.size > 0 || time < zoomingUntil;
   if (!force && !pointerDirty && (interacting || time - lastHoverAt < 0.05)) return;
   pointerDirty = false;
@@ -147,12 +173,12 @@ function updateHover(force = false) {
 function render(immediate = false) {
   if (!bounds) return;
   camera.updateMatrixWorld();
-  tree.update(time, introTime, camera);
-  aurora.update(time, introTime);
+  tree.update(time, introTime, camera, gateBlend);
+  aurora.update(time, introTime, gateBlend);
   greeting.render(time, introTime, immediate);
   app.classList.toggle('is-bursting', tree.burst.state !== 'idle');
   starScreenPos = project(star);
-  starScreenPos.visible &&= tree.ready(introTime);
+  starScreenPos.visible &&= launched && tree.ready(introTime);
   overlay.setStar({
     x: starScreenPos.x - bounds.left,
     y: starScreenPos.y - bounds.top,
@@ -161,6 +187,11 @@ function render(immediate = false) {
   overlay.setIntro(introTime, immediate);
   updateHover(immediate);
   composer.render();
+}
+
+function applyGateCamera() {
+  camera.position.copy(gateCameraPos);
+  camera.lookAt(gateCameraTarget);
 }
 
 function resize() {
@@ -175,15 +206,28 @@ function resize() {
   const uiDpr = Math.min(rawDpr, 2.2);
   const targetY = wide ? 0.03 : -0.95;
   const nextDistance = wide ? 13.6 : Math.max(14.8, 7.6 / aspect);
-  camera.position.y += targetY - controls.target.y;
-  controls.target.y = targetY;
-  camera.position.sub(controls.target).multiplyScalar(nextDistance / distance).add(controls.target);
-  distance = nextDistance;
+
+  treeCameraTarget.set(0, targetY, 0);
+  treeCameraPos.set(0, 0.95 + targetY - 0.03, nextDistance);
+  gateCameraTarget.set(0, wide ? -0.85 : -0.55, 0);
+  gateCameraPos.set(0, wide ? 4.1 : 4.5, wide ? 12.2 : Math.max(13.6, 6.9 / aspect));
+
+  if (!launched) {
+    distance = nextDistance;
+    controls.target.copy(treeCameraTarget);
+    applyGateCamera();
+  } else {
+    camera.position.y += targetY - controls.target.y;
+    controls.target.y = targetY;
+    camera.position.sub(controls.target).multiplyScalar(nextDistance / distance).add(controls.target);
+    distance = nextDistance;
+  }
+
   controls.minDistance = wide ? 8.8 : Math.max(10.5, 5.2 / aspect);
   controls.maxDistance = Math.max(27, nextDistance * 1.5);
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
-  controls.update(0);
+  if (launched && cameraGlideDone) controls.update(0);
   renderer.setPixelRatio(renderDpr);
   renderer.setSize(width, height, false);
   composer.setPixelRatio(renderDpr);
@@ -241,8 +285,34 @@ async function toggleMusic() {
   return audio.playing;
 }
 
+function launchExperience() {
+  if (launched) return false;
+  launched = true;
+  launchAt = time;
+  cameraGlideDone = false;
+  introSeeking = false;
+  introTime = 0.85;
+  overlay.setWaiting(false);
+  if (config.autoplayMusic) {
+    void initAutoplayMusic();
+  }
+  render(true);
+  return true;
+}
+
 function seekIntro(seconds) {
   if (typeof seconds !== 'number' || Number.isNaN(seconds)) return;
+  if (!launched) {
+    launched = true;
+    launchAt = time - GATE_TRANSITION_DURATION;
+    gateBlend = 0;
+    cameraGlideDone = true;
+    controls.enabled = true;
+    camera.position.copy(treeCameraPos);
+    controls.target.copy(treeCameraTarget);
+    controls.update(0);
+    overlay.setWaiting(false);
+  }
   introTime = THREE.MathUtils.clamp(seconds, 0, INTRO_END);
   introSeeking = true;
   nextPulse = introTime === INTRO_END ? time + PULSE_INTERVAL : Infinity;
@@ -251,17 +321,18 @@ function seekIntro(seconds) {
 }
 
 function startBurst() {
-  if (!tree.startBurst(time, introTime)) return false;
+  if (!launched || !tree.startBurst(time, introTime)) return false;
   render(true);
   return true;
 }
 
 function triggerStarBurst() {
-  if (!tree.ready(introTime) && tree.burst.state === 'idle') seekIntro(INTRO_END);
+  if (!launched || (!tree.ready(introTime) && tree.burst.state === 'idle')) seekIntro(INTRO_END);
   return startBurst();
 }
 
 function triggerPulse() {
+  if (!launched) launchExperience();
   tree.startPulse(time);
   render(true);
 }
@@ -278,11 +349,13 @@ function movedTooFar(event) {
 }
 
 canvas.addEventListener('wheel', () => {
+  if (!launched) return;
   zoomingUntil = time + 0.25;
   overlay.setHover(null, bounds?.width || 1, bounds?.height || 1);
 }, { passive: true });
 
 canvas.addEventListener('pointerdown', (event) => {
+  if (!launched || !cameraGlideDone) return;
   activePointers.add(event.pointerId);
   rememberPointer(event);
   if (activePointers.size === 1 && event.button === 0 && event.isPrimary) {
@@ -323,36 +396,68 @@ window.addEventListener('pointerup', endPointer, true);
 window.addEventListener('pointercancel', endPointer, true);
 canvas.addEventListener('lostpointercapture', endPointer);
 canvas.addEventListener('dblclick', (event) => {
-  if (lastClick && event.button === 0 && introTime >= cue.silver && tree.burst.state === 'idle' &&
+  if (launched && lastClick && event.button === 0 && introTime >= cue.silver && tree.burst.state === 'idle' &&
       hits(event.clientX, event.clientY, tree.canopyCollider)) {
     triggerPulse();
   }
 });
 controls.addEventListener('end', () => { rotateAfter = time + 0.8; });
 
+const glideTarget = new THREE.Vector3();
+
 function animate(timestamp) {
   const previousTime = time;
   time = Math.max(previousTime, (timestamp - startedAt) / 1000);
-  if (!introSeeking && introTime < INTRO_END) {
-    introTime = Math.min(time, INTRO_END);
-    if (introTime === INTRO_END) nextPulse = time + PULSE_INTERVAL;
+
+  if (!launched) {
+    gateBlend = 1;
+    applyGateCamera();
+  } else {
+    const sinceLaunch = Math.max(0, time - launchAt);
+    if (!introSeeking && introTime < INTRO_END) {
+      introTime = Math.min(0.85 + sinceLaunch, INTRO_END);
+      if (introTime === INTRO_END) nextPulse = time + PULSE_INTERVAL;
+    }
+    if (!cameraGlideDone) {
+      const glideT = Math.min(1, sinceLaunch / GATE_TRANSITION_DURATION);
+      const eased = easeOutCubic(glideT);
+      gateBlend = 1 - easeOutCubic(Math.min(1, sinceLaunch / 1.35));
+      camera.position.lerpVectors(gateCameraPos, treeCameraPos, eased);
+      glideTarget.lerpVectors(gateCameraTarget, treeCameraTarget, eased);
+      camera.lookAt(glideTarget);
+      if (glideT >= 1) {
+        gateBlend = 0;
+        cameraGlideDone = true;
+        controls.target.copy(treeCameraTarget);
+        controls.enabled = true;
+        rotateAfter = time + 0.4;
+        controls.update(0);
+      }
+    } else {
+      gateBlend = 0;
+      if (time >= nextPulse && tree.burst.state === 'idle') {
+        tree.startPulse(time);
+        nextPulse = time + PULSE_INTERVAL;
+      }
+      controls.autoRotate = !activePointers.size && time >= rotateAfter;
+      controls.update(Math.min(time - previousTime, 0.05));
+    }
   }
-  if (time >= nextPulse && tree.burst.state === 'idle') {
-    tree.startPulse(time);
-    nextPulse = time + PULSE_INTERVAL;
-  }
-  controls.autoRotate = !activePointers.size && time >= rotateAfter;
-  controls.update(Math.min(time - previousTime, 0.05));
+
   render();
   requestAnimationFrame(animate);
 }
 
 resize();
-void initAutoplayMusic();
+if (launched) {
+  void initAutoplayMusic();
+}
 window.addEventListener('resize', resize);
 window.__NOEL_APP__ = {
   getState() {
     return {
+      launched,
+      gateBlend,
       introTime,
       introComplete: introTime === INTRO_END,
       burstState: tree.burst.state,
@@ -362,11 +467,13 @@ window.__NOEL_APP__ = {
       autoplayPending,
       themeName: config.themeName,
       signature: config.signature,
+      gateHeadline: config.gateHeadline,
       particleCount: tree.particleCount,
       visibleCodeLines: visibleLineCount(introTime),
       starScreenPos: { ...starScreenPos },
     };
   },
+  launch: launchExperience,
   skipIntro: () => seekIntro(INTRO_END),
   seekIntro,
   triggerStarBurst,

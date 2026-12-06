@@ -7,6 +7,7 @@ const vertexShader = /* glsl */ `
   attribute vec4 aDetail;
   uniform float uIntro;
   uniform float uTime;
+  uniform float uGate;
   uniform float uDpr;
   uniform float uBurstTime;
   uniform float uPulse;
@@ -40,6 +41,16 @@ const vertexShader = /* glsl */ `
     float y = -3.86 + 7.0 * flow + 0.20 * sin(seed * 89.0);
     return vec3(cos(a) * radius + 0.75 * sin(flow * TAU - 0.65),
                 y, sin(a) * radius);
+  }
+
+  vec3 gateDiscPosition(float seed, float order, float kind) {
+    float band = floor(clamp(order, 0.0, 0.999) * 8.0) / 8.0;
+    float radialJitter = (fract(seed * 37.17) - 0.5) * 0.36;
+    float radius = mix(1.55, 6.25, band) + radialJitter;
+    float speed = 0.10 + 0.09 * (1.0 - band);
+    float angle = seed * TAU * 3.0 + band * 7.5 - uTime * speed + (kind > 0.5 ? 1.2 : 0.0);
+    float wave = 0.09 * sin(angle * 3.0 + band * 12.0 + uTime * 0.65);
+    return vec3(cos(angle) * radius, -1.65 + wave + (fract(seed * 91.3) - 0.5) * 0.14, sin(angle) * radius);
   }
 
   vec3 burstPosition(vec3 point, float elapsed, float seed) {
@@ -87,9 +98,24 @@ const vertexShader = /* glsl */ `
       float windWeight = wind * (1.0 - tree);
       intensity = (0.60 * windWeight + 0.74 * tree) * flicker;
       size *= 1.0 + 0.15 * windWeight;
+      if (uGate > 0.001) {
+        vec3 discPos = gateDiscPosition(seed, order, kind);
+        float spinOut = (1.0 - uGate) * uGate * 2.4;
+        discPos.xz = rotate2(spinOut * (0.8 + seed)) * discPos.xz;
+        float discFade = step(seed, 0.72) * (0.28 + 0.55 * pow(fract(seed * 19.7), 2.0));
+        point = mix(point, discPos, uGate);
+        intensity = mix(intensity, discFade * flicker * (0.85 + 0.15 * sin(uTime * 1.4 + order * 18.0)), uGate);
+        size = mix(size, mix(0.85, 2.05, fract(seed * 53.1)), uGate);
+      }
     } else if (kind < 1.5) {
       intensity = reveal(${cue.gold.toFixed(2)}, 1.15, order, 0.34) * (0.60 + 0.15 * flicker) * 1.30;
       point.xz *= 1.0 + 0.007 * sin(uTime * 1.2 + order * 37.0);
+      if (uGate > 0.001) {
+        vec3 discPos = gateDiscPosition(seed, order, kind);
+        point = mix(point, discPos, uGate);
+        intensity = mix(intensity, 0.78 * flicker, uGate);
+        size = mix(size, mix(1.05, 2.25, fract(seed * 41.9)), uGate);
+      }
     } else if (kind < 2.5) {
       intensity = reveal(${cue.blue.toFixed(2)}, 0.53, order, 0.35) *
         (0.51 + 0.42 * pow(0.5 + 0.5 * sin(uTime * 2.2 + 22.0 * order), 2.0));
@@ -102,6 +128,12 @@ const vertexShader = /* glsl */ `
       point.xz = rotate2(-uStarYaw) * point.xz;
       point.y = STAR_Y + (point.y - STAR_Y) * (0.58 + star * 0.42);
       intensity = star * (0.42 + 0.15 * flicker);
+      if (uGate > 0.001) {
+        vec3 seedStar = vec3(point.x * 0.42, -0.35 + (point.y - STAR_Y) * 0.42 + 0.06 * sin(uTime * 1.6), point.z * 0.42);
+        point = mix(point, seedStar, uGate);
+        intensity = mix(intensity, (0.72 + 0.25 * sin(uTime * 2.2 + seed * 12.0)) * flicker, uGate);
+        size = mix(size, mix(1.3, 2.5, seed), uGate);
+      }
     } else if (kind < 6.5) {
       float ring = clamp((uIntro - ${cue.star.toFixed(2)} - 0.28 * order) / 1.77, 0.0, 1.0);
       float radius = 0.22 + 2.34 * (1.0 - pow(1.0 - ring, 2.0));
@@ -201,6 +233,7 @@ export function createTreeSystem(scene, theme) {
   const uniforms = {
     uIntro: { value: 0 },
     uTime: { value: 0 },
+    uGate: { value: 0 },
     uDpr: { value: 1 },
     uBurstTime: { value: -1 },
     uPulse: { value: -5 },
@@ -275,7 +308,7 @@ export function createTreeSystem(scene, theme) {
       uniforms.uDpr.value = dpr;
       uniforms.uViewportAspect.value = aspect;
     },
-    update(time, intro, camera) {
+    update(time, intro, camera, gate = 0) {
       const elapsed = burstStart < 0 ? -1 : time - burstStart;
       burst = burstFrame(elapsed);
       if (burst.state === 'idle') burstStart = -1;
@@ -283,6 +316,7 @@ export function createTreeSystem(scene, theme) {
       uniforms.uBurstTime.value = trails.visible ? elapsed : -1;
       uniforms.uIntro.value = intro;
       uniforms.uTime.value = time;
+      uniforms.uGate.value = gate;
       uniforms.uStarYaw.value = Math.atan2(camera.position.x, camera.position.z);
       const pulse = pulseStart < 0 ? -1 : (time - pulseStart) / 1.72;
       uniforms.uPulse.value = pulse >= 0 && pulse < 1 ? -3.9 + pulse * 8.1 : -5;

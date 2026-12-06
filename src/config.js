@@ -19,6 +19,9 @@ export const THEMES = Object.freeze({
     auroraMiddle: [0.013, 0.119, 0.162],
     auroraUpper: [0.106, 0.055, 0.224],
     greetingPalette: ['#fff3cf', '#ffdca0', '#f8f2dd', '#a4ddd9'],
+    gateAccent: 'rgba(176, 212, 245, 0.42)',
+    gateGlow: 'rgba(130, 188, 240, 0.28)',
+    gateBg: 'rgba(20, 34, 58, 0.56)',
   },
   gold: {
     name: '香槟鎏金',
@@ -33,6 +36,9 @@ export const THEMES = Object.freeze({
     auroraMiddle: [0.06, 0.11, 0.17],
     auroraUpper: [0.15, 0.08, 0.18],
     greetingPalette: ['#fff7dc', '#ffdf9b', '#ffca72', '#ffe8bc'],
+    gateAccent: 'rgba(248, 212, 146, 0.46)',
+    gateGlow: 'rgba(240, 190, 102, 0.28)',
+    gateBg: 'rgba(46, 36, 20, 0.56)',
   },
   rose: {
     name: '樱花粉雪',
@@ -47,6 +53,9 @@ export const THEMES = Object.freeze({
     auroraMiddle: [0.11, 0.07, 0.22],
     auroraUpper: [0.06, 0.12, 0.24],
     greetingPalette: ['#ffe6f0', '#ffc2d8', '#fff2e6', '#e0b8ff'],
+    gateAccent: 'rgba(245, 186, 214, 0.46)',
+    gateGlow: 'rgba(232, 134, 184, 0.30)',
+    gateBg: 'rgba(44, 22, 42, 0.54)',
   },
   ice: {
     name: '极地冰晶',
@@ -61,6 +70,9 @@ export const THEMES = Object.freeze({
     auroraMiddle: [0.02, 0.12, 0.28],
     auroraUpper: [0.08, 0.06, 0.26],
     greetingPalette: ['#e6f8ff', '#b8e8ff', '#ffffff', '#94d2ff'],
+    gateAccent: 'rgba(154, 220, 255, 0.46)',
+    gateGlow: 'rgba(92, 186, 248, 0.28)',
+    gateBg: 'rgba(14, 34, 56, 0.56)',
   },
   emerald: {
     name: '经典森绿',
@@ -75,12 +87,17 @@ export const THEMES = Object.freeze({
     auroraMiddle: [0.02, 0.14, 0.16],
     auroraUpper: [0.08, 0.07, 0.20],
     greetingPalette: ['#fff4d2', '#ffda88', '#e6ffe8', '#ffb3b8'],
+    gateAccent: 'rgba(162, 232, 188, 0.44)',
+    gateGlow: 'rgba(92, 204, 138, 0.26)',
+    gateBg: 'rgba(16, 42, 32, 0.56)',
   },
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
   theme: 'rose',
   signature: '风屿',
+  recipient: '', // 填写收礼人称呼（也可用网址 ?to=xxx 临时指定），留空则显示“有一棵圣诞树送给你”
+  showGate: true,
   minimalOnLoad: true,
   autoplayMusic: true,
 });
@@ -125,11 +142,19 @@ export function resolveConfig() {
     : musicParam !== '0' && musicParam !== 'false';
 
   const signature = (params.get('sign') ?? DEFAULT_CONFIG.signature).trim().slice(0, 48);
+  const recipient = (params.get('to') ?? DEFAULT_CONFIG.recipient).trim().slice(0, 24);
+  const customTitle = (params.get('title') ?? '').trim().slice(0, 48);
+  const gateHeadline = customTitle || (recipient ? `${recipient}，有一棵圣诞树送给你` : '有一棵圣诞树送给你');
+  const skipGateParam = params.get('skipGate');
+  const showGate = skipGateParam === '1' || skipGateParam === 'true' ? false : DEFAULT_CONFIG.showGate;
 
   return {
     themeName: THEMES[themeKey] ? themeKey : DEFAULT_CONFIG.theme,
     theme,
     signature,
+    recipient,
+    gateHeadline,
+    showGate,
     minimalOnLoad,
     autoplayMusic,
   };

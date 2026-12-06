@@ -256,6 +256,7 @@ function disarmAutoplayUnlock() {
   window.removeEventListener('touchstart', unlockAutoplay, true);
   window.removeEventListener('keydown', unlockAutoplay, true);
   window.removeEventListener('wheel', unlockAutoplay, true);
+  document.removeEventListener('WeixinJSBridgeReady', unlockAutoplay);
 }
 
 async function unlockAutoplay(event) {
@@ -279,6 +280,7 @@ async function initAutoplayMusic() {
     window.addEventListener('touchstart', unlockAutoplay, true);
     window.addEventListener('keydown', unlockAutoplay, true);
     window.addEventListener('wheel', unlockAutoplay, { capture: true, passive: true });
+    document.addEventListener('WeixinJSBridgeReady', unlockAutoplay);
   }
 }
 

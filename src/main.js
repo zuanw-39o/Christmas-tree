@@ -244,8 +244,8 @@ function resize() {
   const rawDpr = window.devicePixelRatio || 1;
   const renderDpr = width <= 600 ? Math.min(rawDpr, 2.0) : Math.min(rawDpr, 1.5);
   const uiDpr = Math.min(rawDpr, 2.0);
-  const targetY = wide ? 0.03 : -0.95;
-  const nextDistance = wide ? 13.6 : Math.max(15.2, 7.9 / aspect);
+  const targetY = wide ? 0.03 : -1.18;
+  const nextDistance = wide ? 13.6 : Math.max(16.4, 7.9 / aspect);
 
   treeCameraTarget.set(0, targetY, 0);
   treeCameraPos.set(0, 0.95 + targetY - 0.03, nextDistance);

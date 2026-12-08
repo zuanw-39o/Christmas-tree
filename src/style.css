@@ -473,6 +473,6 @@ body {
 
 @media (max-width: 640px) {
   .interaction-hint {
-    bottom: max(clamp(38px, 6.2vh, 56px), calc(env(safe-area-inset-bottom) + 28px));
+    bottom: max(clamp(26px, 4.4vh, 42px), calc(env(safe-area-inset-bottom) + 20px));
   }
 }

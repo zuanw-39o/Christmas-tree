@@ -127,14 +127,14 @@ export function createGreeting(canvas, theme = {}) {
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
       const artWidth = wide
         ? Math.min(w * 0.275, 430)
-        : Math.min(w * 0.68, h * (h < 720 ? 0.31 : 0.34), 308);
+        : Math.min(w * 0.66, h * (h < 720 ? 0.285 : 0.33), 296);
       scale = artWidth / ART_WIDTH;
       left = wide ? w - artWidth - Math.max(18, Math.min(w * 0.035, 64)) : (w - artWidth) / 2;
       const yRatio = wide
         ? 0.48
         : h < 780
-          ? 0.785 + 0.037 * Math.max(0, (h - 640) / 140)
-          : 0.822;
+          ? 0.812 + 0.023 * Math.max(0, (h - 640) / 140)
+          : 0.835;
       top = h * yRatio - artHeight * scale * 0.50;
       lastTime = -1;
     },

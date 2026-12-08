@@ -38,24 +38,28 @@ const vertexShader = /* glsl */ `
     return smoothstep(at, at + duration, uIntro);
   }
 
-  vec3 windPosition(float seed, float order) {
-    float flow = fract(seed + (uIntro - ${cue.wind.toFixed(2)}) * (0.115 + 0.055 * order));
-    float a = flow * 16.7 - uIntro * 1.75 + sin(seed * 78.0) * 0.46;
-    float radius = mix(2.92, 0.66, flow) + sin(seed * 155.0) * 0.31;
-    float y = -3.86 + 7.0 * flow + 0.20 * sin(seed * 89.0);
-    return vec3(cos(a) * radius + 0.75 * sin(flow * TAU - 0.65),
-                y, sin(a) * radius);
+  vec3 helixPosition(float p, float strandOffset, float spreadSeed) {
+    float y = mix(-3.40, STAR_Y, p);
+    float r = mix(2.75, 0.08, pow(p, 0.90));
+    float angle = p * TAU * 3.2 + strandOffset - 0.65;
+    float h1 = fract(sin(spreadSeed * 127.1 + 19.3) * 43758.5453);
+    float h2 = fract(sin(spreadSeed * 269.5 + 47.1) * 43758.5453);
+    float radialSpread = (h1 - 0.5) * mix(0.54, 0.14, p);
+    float verticalSpread = (h2 - 0.5) * mix(0.36, 0.10, p);
+    float px = cos(angle) * (r + radialSpread);
+    float pz = sin(angle) * (r + radialSpread);
+    return vec3(px, y + verticalSpread, pz);
   }
 
   vec3 gateDiscPosition(float seed, float order, float kind) {
     float band = floor(clamp(order, 0.0, 0.999) * 8.0) / 8.0;
     float radialJitter = (fract(seed * 37.17) - 0.5) * 0.34;
-    float radius = mix(1.28, 6.25, band) + radialJitter;
+    float radius = (mix(1.28, 6.25, band) + radialJitter) * mix(0.36, 1.0, uGate);
     float speed = 0.12 + 0.11 * (1.0 - band);
     float spiralTwist = band * 2.8;
     float angle = seed * TAU * 3.0 + band * 7.5 + spiralTwist - uTime * speed + (kind > 0.5 ? 1.2 : 0.0);
     float wave = 0.09 * sin(angle * 3.0 + band * 12.0 + uTime * 0.72);
-    float bowl = -1.68 + 0.42 * pow(1.0 - band, 1.8);
+    float bowl = mix(-2.25, -1.68, uGate) + 0.42 * pow(1.0 - band, 1.8);
     return vec3(cos(angle) * radius, bowl + wave + (fract(seed * 91.3) - 0.5) * 0.14, sin(angle) * radius);
   }
 
@@ -91,20 +95,34 @@ const vertexShader = /* glsl */ `
     vDirection = vec2(1.0, 0.0);
 
     if (kind < 0.5) {
-      float wind = smoothstep(${cue.wind.toFixed(2)}, ${(cue.silver - 0.8).toFixed(2)}, uIntro) * step(seed, 0.64);
-      float tree = reveal(${cue.silver.toFixed(2)}, 1.78, order, 0.72);
+      float tree = reveal(3.62, 1.75, 1.0 - order, 0.78);
+      float helixWeight = 0.0;
+      float comet = 0.0;
       if (tree < 0.9999) {
-        float flow = fract(seed + (uIntro - ${cue.wind.toFixed(2)}) * (0.115 + 0.055 * order));
-        wind *= smoothstep(0.0, 0.14, flow) * (1.0 - smoothstep(0.87, 1.0, flow));
-        vec3 drifting = windPosition(seed, order);
-        float spiral = tree * (1.0 - tree);
-        point.xz = rotate2(spiral * (2.8 + seed)) * point.xz;
-        point = mix(drifting, point, tree);
-        tint = mix(tint * vec3(0.89, 1.0, 1.18), tint, tree);
+        float leadP = clamp((uIntro - 1.25) / 2.30, 0.0, 1.0);
+        if (seed <= 0.52) {
+          float trailPos = seed / 0.52;
+          float distBehind = leadP - trailPos;
+          float headMask = smoothstep(-0.025, 0.008, distBehind);
+          comet = exp(-distBehind * distBehind * 260.0) * step(-0.025, distBehind) * (1.0 - smoothstep(3.52, 3.85, uIntro));
+          float tail = exp(-max(0.0, distBehind) * 2.05) * headMask;
+          float spark = step(0.84, fract(seed * 41.3));
+          helixWeight = tail * smoothstep(1.15, 1.48, uIntro) * (0.94 + 0.62 * spark);
+          vec3 helixPt = helixPosition(trailPos, 0.0, seed);
+          float spiral = tree * (1.0 - tree);
+          point.xz = rotate2(spiral * (2.6 + seed)) * point.xz;
+          point = mix(helixPt, point, tree);
+          tint = mix(tint * vec3(1.06, 1.0, 1.12) + vec3(0.36, 0.30, 0.28) * comet, tint, tree);
+        } else {
+          vec3 helixPt = helixPosition(fract(seed * 7.1), 0.0, seed);
+          float spiral = tree * (1.0 - tree);
+          point.xz = rotate2(spiral * (2.4 + seed)) * point.xz;
+          point = mix(helixPt, point, tree);
+        }
       }
-      float windWeight = wind * (1.0 - tree);
-      intensity = (0.62 * windWeight + 0.80 * tree) * flicker;
-      size *= 1.0 + 0.15 * windWeight;
+      intensity = (helixWeight * (1.0 - tree) + 0.80 * tree) * flicker + comet * 1.15;
+      size *= 1.0 + comet * 1.35 + 0.18 * helixWeight * (1.0 - tree);
+      vStarGlint = max(vStarGlint, comet * 0.90);
       if (uGate > 0.001) {
         vec3 discPos = gateDiscPosition(seed, order, kind);
         float spinOut = (1.0 - uGate) * uGate * 2.4;
@@ -129,6 +147,23 @@ const vertexShader = /* glsl */ `
       tint += vec3(0.42, 0.38, 0.26) * comet;
       vStarGlint = max(vStarGlint, comet * 0.85);
       point.xz *= 1.0 + 0.007 * sin(uTime * 1.2 + order * 37.0);
+
+      float companionReveal = smoothstep(1.15, 1.48, uIntro) * (1.0 - smoothstep(3.60, 4.35, uIntro));
+      if (companionReveal > 0.001 && uIntro < 4.50) {
+        float leadP = clamp((uIntro - 1.25) / 2.30, 0.0, 1.0);
+        float distBehind = leadP - seed;
+        float headMask = smoothstep(-0.025, 0.008, distBehind);
+        float ascComet = exp(-distBehind * distBehind * 260.0) * step(-0.025, distBehind) * (1.0 - smoothstep(3.52, 3.85, uIntro));
+        float tail = exp(-max(0.0, distBehind) * 1.95) * headMask;
+        vec3 ascPt = helixPosition(seed, 3.1415926, seed + 0.37);
+        point = mix(point, ascPt, companionReveal);
+        float ascInt = (tail * 1.10 * flicker + ascComet * 1.25) * companionReveal;
+        intensity = mix(intensity, ascInt, companionReveal);
+        size = mix(size, size * (1.15 + ascComet * 1.35), companionReveal);
+        tint = mix(tint, tint + vec3(0.40, 0.36, 0.24) * ascComet, companionReveal);
+        vStarGlint = max(vStarGlint, ascComet * 0.90 * companionReveal);
+      }
+
       if (uGate > 0.001) {
         vec3 discPos = gateDiscPosition(seed, order, kind);
         point = mix(point, discPos, uGate);
@@ -172,6 +207,11 @@ const vertexShader = /* glsl */ `
       float introIntensity = smoothstep(0.0, 0.11, introRing) * pow(1.0 - introRing, 1.37) * 0.80 * flicker;
       vec3 introPt = vec3(point.x * introRadius, point.y + STAR_Y - 0.16 + introRing * 0.24, point.z * introRadius);
 
+      float summitRing = clamp((uIntro - 3.55 - 0.16 * order) / 1.20, 0.0, 1.0);
+      float summitRadius = 0.18 + 3.10 * (1.0 - pow(1.0 - summitRing, 2.2));
+      float summitIntensity = smoothstep(0.0, 0.09, summitRing) * pow(1.0 - summitRing, 1.45) * 0.95 * flicker;
+      vec3 summitPt = vec3(point.x * summitRadius, point.y + STAR_Y - 0.08 - summitRing * 0.32, point.z * summitRadius);
+
       float waveLag = order > 0.5 ? 0.22 : 0.0;
       float launchRing = uLaunchWave >= 0.0 ? clamp((uLaunchWave - waveLag - 0.10 * fract(order * 2.0)) / 1.25, 0.0, 1.0) : 0.0;
       float launchRadius = 0.25 + (order > 0.5 ? 4.4 : 6.4) * (1.0 - pow(1.0 - launchRing, 2.4));
@@ -180,16 +220,21 @@ const vertexShader = /* glsl */ `
         : 0.0;
       vec3 launchPt = vec3(point.x * launchRadius, point.y - 0.35 + launchRing * 0.48, point.z * launchRadius);
 
-      if (launchIntensity > introIntensity) {
+      if (launchIntensity >= summitIntensity && launchIntensity > introIntensity) {
         point = launchPt;
         intensity = launchIntensity;
         size *= 1.15;
+      } else if (summitIntensity > introIntensity) {
+        point = summitPt;
+        intensity = summitIntensity;
+        size *= 1.10;
       } else {
         point = introPt;
         intensity = introIntensity;
       }
     } else {
-      intensity = reveal(${cue.silver.toFixed(2)} + 0.15, 0.80, order, 1.05) * 0.72 * flicker;
+      float groundReveal = max(reveal(${cue.silver.toFixed(2)} + 0.15, 0.80, order, 1.05), smoothstep(1.15, 2.15, uIntro) * 0.48);
+      intensity = groundReveal * 0.72 * flicker;
     }
 
     if (uPulse > -4.0 && kind < 5.5) {
@@ -570,13 +615,15 @@ export function createTreeSystem(scene, theme) {
       uniforms.uGate.value = gate;
       uniforms.uStarYaw.value = Math.atan2(camera.position.x, camera.position.z);
       const introReveal = THREE.MathUtils.smoothstep(intro, cue.silver, cue.silver + 2.2);
+      const coreReveal = THREE.MathUtils.smoothstep(intro, cue.silver + 0.55, cue.silver + 2.55);
+      const groundPreGlow = THREE.MathUtils.smoothstep(intro, 1.15, 2.15) * 0.55;
       const gateFade = 1 - THREE.MathUtils.smoothstep(gate, 0, 0.65);
       const burstFade = trails.visible
         ? (1 - THREE.MathUtils.smoothstep(elapsed, 0, 0.45) * (1 - THREE.MathUtils.smoothstep(elapsed, 3.1, 5.1)))
         : 1;
-      coreUniforms.uCoreOpacity.value = introReveal * gateFade * burstFade;
+      coreUniforms.uCoreOpacity.value = coreReveal * gateFade * burstFade;
       coreCone.visible = coreUniforms.uCoreOpacity.value > 0.002;
-      groundUniforms.uGroundAlpha.value = introReveal * gateFade * burstFade;
+      groundUniforms.uGroundAlpha.value = Math.max(introReveal, groundPreGlow) * gateFade * burstFade;
       groundGlow.visible = groundUniforms.uGroundAlpha.value > 0.002;
       const starReveal = THREE.MathUtils.smoothstep(intro, cue.star + 0.25, cue.star + 1.35);
       const pulse = pulseStart < 0 ? -1 : (time - pulseStart) / 1.72;
@@ -585,11 +632,37 @@ export function createTreeSystem(scene, theme) {
       const pulseAtStar = pulseY > -4 ? Math.exp(-(((pulseY - STAR_Y) / 0.85) ** 2)) : 0;
       const launchSurge = waveElapsed >= 0 ? Math.exp(-waveElapsed * 3.2) * 0.45 : 0;
       const gateSeedAlpha = gate * (0.68 + 0.14 * Math.sin(time * 2.0));
-      haloUniforms.uHaloAlpha.value = Math.min(1.25, Math.max(starReveal * gateFade, gateSeedAlpha) * burstFade * (1 + 0.65 * pulseAtStar) + launchSurge);
+
+      const leadP = THREE.MathUtils.clamp((intro - 1.25) / 2.30, 0, 1);
+      const pilotFade = THREE.MathUtils.smoothstep(intro, 0.85, 1.35) * (1 - THREE.MathUtils.smoothstep(intro, 3.85, 4.75));
+      const summitFlash = Math.exp(-(((intro - 3.58) / 0.28) ** 2)) * 0.95;
+      const pilotAlpha = Math.max(pilotFade * 0.88, summitFlash);
+
+      haloUniforms.uHaloAlpha.value = Math.min(
+        1.35,
+        Math.max(starReveal * gateFade, gateSeedAlpha, pilotAlpha) * burstFade * (1 + 0.65 * pulseAtStar) + launchSurge,
+      );
       starHalo.visible = haloUniforms.uHaloAlpha.value > 0.002;
       if (starHalo.visible) {
-        starHalo.position.y = THREE.MathUtils.lerp(STAR_Y, -0.35 + 0.06 * Math.sin(time * 1.6), gate);
-        starHalo.scale.setScalar(THREE.MathUtils.lerp(1.0 + 0.32 * pulseAtStar + launchSurge * 0.5, 0.58, gate));
+        const helixR = THREE.MathUtils.lerp(2.75, 0.08, leadP ** 0.90);
+        const helixAngle = leadP * Math.PI * 2 * 3.2 - 0.65;
+        const hx = Math.cos(helixAngle) * helixR;
+        const hz = Math.sin(helixAngle) * helixR;
+        const hy = THREE.MathUtils.lerp(-3.40, STAR_Y, leadP);
+        const seedY = -0.35 + 0.06 * Math.sin(time * 1.6);
+        if (intro < 4.80) {
+          const blend = THREE.MathUtils.smoothstep(intro, 0.85, 1.40);
+          starHalo.position.set(
+            THREE.MathUtils.lerp(0, hx, blend),
+            THREE.MathUtils.lerp(seedY, hy, blend),
+            THREE.MathUtils.lerp(0, hz, blend),
+          );
+        } else {
+          starHalo.position.set(0, THREE.MathUtils.lerp(STAR_Y, seedY, gate), 0);
+        }
+        const pilotScale = THREE.MathUtils.lerp(0.58, 0.68, leadP) + summitFlash * 0.65;
+        const targetScale = intro < 4.80 ? pilotScale : 1.0 + 0.32 * pulseAtStar + launchSurge * 0.5;
+        starHalo.scale.setScalar(THREE.MathUtils.lerp(targetScale, 0.58, gate));
         starHalo.quaternion.copy(camera.quaternion);
       }
     },

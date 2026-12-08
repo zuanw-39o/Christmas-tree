@@ -1,1 +1,67 @@
-# Christmas-tree
+# Christmas-tree (`noel.js`)
+
+交互式 3D 粒子圣诞树网页礼物（Vite 6 + Three.js，纯本地零外部依赖），部署于 GitHub Pages：
+- 线上地址：`https://zuanw-39o.github.io/Christmas-tree/`
+
+---
+
+## 一、核心设计与模块职责
+
+- **开场星盘转场 & 视角控制**（`src/main.js`、`src/ui/codeOverlay.js`、`src/style.css`）
+  - 待机界面展示 8 层螺旋星尘盘、中央种星、稀疏微雪与偶发流星，配中文衬线诗句（`雪落成冬，树亮成星，愿你平安顺遂`）与「点亮」按钮。
+  - 点击「点亮」同步拉起音乐并触发种星光波，镜头平滑俯冲并开启 `OrbitControls`（可拖拽旋转、双指/滚轮缩放，支持 `prefers-reduced-motion`）。
+  - 右上角提供随主题色调变化的 `🎵` 与 `</>`（切换 `noel.js` 代码编排面板）图标按钮。
+- **3D 粒子圣诞树 & 星河爆散彩蛋**（`src/scene/treeData.js`、`src/scene/treeSystem.js`）
+  - 分层树冠松针与内部体积星尘、流动香槟金螺旋花环、带四芒星辉光的高亮灯珠、红宝石挂饰球、铜棕色树干、星尘雪地承托与五角星顶饰。
+  - 树顶星星就绪后显示「点一点」手绘弯箭头引导；点击星星（移动端支持较大屏幕热区）触发星河爆散漩涡，并在画面中央浮现隐藏星河寄语（默认 `星河漫漫，愿你岁岁常欢愉`）。
+- **氛围背景、3D 飘雪与矢量花体字**（`src/scene/auroraBackground.js`、`src/scene/snowSystem.js`、`src/scene/greetingPaths.js`、`src/scene/greetingParticles.js`）
+  - 极光帷幕 + 多层山脊剪影 + 远空偶发流星。
+  - 前景柔焦大雪花 + 中远景细雪的 3D 景深飘雪系统。
+  - 基于预烘焙矢量路径 `Path2D` 采样的跨平台统一花体 `Merry Christmas` 星尘书写效果（桌面横排、手机双行+花体拖尾）。
+- **音频与鼓点卡点同步**（`src/assets/christmas-eve.mp3`、`src/audio/christmasAudio.js`、`src/introTimeline.js`）
+  - `christmas-eve.mp3` 为去除原视频开头静音与结尾「抖音」尾音、并做了 `2.20s` 平滑淡出循环处理的 `59.76s` 立体声 MP3（`112k / 44.1kHz`）。
+  - 使用原生 `<audio loop playsinline webkit-playsinline x5-playsinline>` 播放（配合 `navigator.audioSession.type = 'playback'` 与 `WeixinJSBridgeReady`），确保微信内置浏览器与 iOS Safari 静音开关下正常出声。
+  - 时间轴 `INTRO_END = 16.6`（点击后约 `15.85s` 完成），`aurora (13.8)` 与 `greeting (14.4)` 精准对齐音频第 `14.21s` 的鼓点落拍。
+
+---
+
+## 二、个性化配置与 URL 参数
+
+核心配置集中在 `src/config.js`（默认主题为 `rose` 樱花粉雪，默认署名 `风屿`）：
+
+- **专属暗号短链 `?for=<代号>`**：在 `RECIPIENTS` 中配置（已内置单字母色系暗号）：
+  - `r` (`rose` 樱花粉雪)、`i` (`ice` 极地冰晶)、`l` (`lavender` 薰衣草紫梦)、`g` (`gold` 香槟鎏金)、`m` (`mint` 薄荷雪青)、`s` (`sunset` 晚霞橘粉)、`c` (`classic` 银雪极光)、`e` (`emerald` 经典森绿)
+  - 也可新增人名代号同时覆盖 `theme`、`recipient`、`headline`、`wish`、`signature`。
+- **常用 URL 覆盖参数**：
+  - `?to=称呼`：开场显示 `To 称呼`
+  - `?title=开场文案` / `?wish=点星星寄语` / `?sign=署名`
+  - `?theme=主题名` / `?treeColor=HEX` / `?auroraColor=HEX`
+  - `?minimal=0`（默认显示 `noel.js` 代码）/ `?music=0`（默认不自动播）/ `?skipGate=1`（跳过开场）
+
+---
+
+## 三、开发、部署与避坑备忘
+
+- **本地命令**（Windows PowerShell 需用 `npm.cmd`）：
+  - 安装 / 开发：`npm.cmd install` / `npm.cmd run dev`
+  - 打包 / 预览：`npm.cmd run build` / `npm.cmd run preview -- --host 127.0.0.1 --port 5173`
+- **自动部署**：`.github/workflows/deploy.yml` 监听 `main` / `master` 分支推送并自动构建发布 `./dist` 到 GitHub Pages（`vite.config.js` 中 `base: './'`）。
+- **已踩坑规避（后续修改勿回退）**：
+  1. **移动端首屏 `300×150` 拉伸竞态**：`index.html` 内联了 `#app` 初始全屏宽高，且 `src/main.js` 通过 `ResizeObserver` + `visualViewport` + `animate()` 每帧自检兜底尺寸。
+  2. **高分屏粒子过曝**：WebGL 渲染 DPR 限制为手机端 `<= 2.0` / 桌面端 `<= 1.5`，配合着色器最大点径上限与 `UnrealBloomPass(0.42, 0.45, 0.52)` 平衡辉光。
+  3. **手机端音频静音**：必须保持点击「点亮」手势内同步触发原生 `<audio>`，不可改回纯 `AudioContext`（iOS 静音键会屏蔽）。
+
+---
+
+## 四、演进与修改记录
+
+| 提交 | 内容摘要 |
+| --- | --- |
+| `a3bd9e5` ~ `bd67d5f` | 初始化 Vite + Three.js 脚手架，完成 `noel.js` 逐行代码编排、3D 粒子圣诞树、极光背景、粒子手写体与星星爆散原型 |
+| `fef42b6` ~ `af1959a` | 优化缩放流畅度，默认极简模式与自动音乐，新增多套主题与署名 `风屿`，配置 GitHub Pages 自动部署 |
+| `354dd2d` | 修复移动端星体方形过曝、提升竖屏 DPR 与极光/祝福密度 |
+| `ce22b9b` | 新增 3D 螺旋星尘盘「点击点亮」开场仪式转场与 `?to=` 称呼定制 |
+| `f898f52` | 修复生产包 JS 早于 CSS 执行导致的 `300×150` 画布拉伸问题并微调 Bloom |
+| `e8aefa9` | 升级原生 `<audio>` 播放方案，打通 iOS 静音模式与微信 WebView 音乐解锁 |
+| `f8fc582` | 更新开场诗句「雪落成冬，树亮成星，愿你平安顺遂」、按钮「点亮」与 `?for=` 隐蔽暗号主题 |
+| `216395a` | 新增 3D 景深飘雪与流星；强化树芯纵深、流动金丝带、星芒灯珠与雪地承托；固化全平台一致的矢量花体书法；优化图标按钮与星河寄语彩蛋；接入去水印平滑循环的 `christmas-eve.mp3` 并对齐 `14.21s` 鼓点 |

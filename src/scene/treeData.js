@@ -46,7 +46,8 @@ export function createTreeData(theme = {}) {
   const goldRgb = theme.gold ?? [1.25, 0.79, 0.35];
   const blueCore = theme.blueCore ?? [0.60, 1.43, 2.75];
   const blueHalo = theme.blueHalo ?? [0.065, 0.39, 0.99];
-  const rubyRgb = theme.ruby ?? [0.42, 0.03, 0.08];
+  const rubyRgb = theme.ruby ?? [1.46, 0.14, 0.18];
+  const ornamentAltRgb = theme.ornamentAlt ?? [1.52, 0.86, 0.16];
   const copperRgb = theme.copper ?? [1.0, 0.38, 0.15];
   const starRgb = theme.star ?? [1.38, 1.01, 0.52];
   const random = createRandom(124199);
@@ -92,7 +93,7 @@ export function createTreeData(theme = {}) {
     const radial = maxR * (0.06 + random() ** 0.78 * 0.72);
     const y = heightAt(level) + between(-0.18, 0.22);
     const coreDepth = 1 - radial / (maxR + 0.01);
-    const warmMix = random() < (0.24 + 0.16 * coreDepth);
+    const warmMix = random() < (0.08 + 0.08 * coreDepth);
     const base = warmMix ? goldRgb : silverRgb;
     const light = between(0.11, 0.25) + coreDepth * 0.08 + (random() < 0.045 ? 0.34 : 0);
     add(particleKind.silver, [Math.cos(angle) * radial, y, Math.sin(angle) * radial], [
@@ -135,23 +136,45 @@ export function createTreeData(theme = {}) {
     }
   }
 
-  for (let i = 0; i < 36; i++) {
-    const point = ornamentPosition(i, 36, 2.3, 0.045, 0.81, 0.91);
-    const size = between(0.082, 0.142) * (1 - i / 105);
+  for (let i = 0; i < 42; i++) {
+    const point = ornamentPosition(i, 42, 2.3, 0.05, 0.82, 0.97);
+    const size = between(0.105, 0.168) * (1 - i / 125);
     const order = random();
-    anchors.push({ point, label: 'ruby.hang()', color: '#ffa2ba', order, kind: particleKind.ruby });
+    const useAlt = i % 2 === 1;
+    const baseRgb = useAlt ? ornamentAltRgb : rubyRgb;
+    anchors.push({
+      point,
+      label: 'ruby.hang()',
+      color: useAlt ? '#8ef0e8' : '#ffa2ba',
+      order,
+      kind: particleKind.ruby,
+    });
     const radial = Math.atan2(point[2], point[0]);
-    for (let j = 0; j < 42; j++) {
+    // Golden hanging cap at the top of each ornament/bell
+    for (let c = 0; c < 6; c++) {
+      const capAngle = (c / 6) * TAU;
+      const capR = size * 0.28;
+      add(particleKind.ruby, [
+        point[0] + Math.cos(capAngle) * capR,
+        point[1] + size * 1.04 + between(-0.012, 0.012),
+        point[2] + Math.sin(capAngle) * capR,
+      ], [goldRgb[0] * 0.95, goldRgb[1] * 0.95, goldRgb[2] * 0.95], between(1.25, 1.85), order);
+    }
+    for (let j = 0; j < 56; j++) {
       const y = between(-1, 1);
       const angle = between(0, TAU);
       const reach = Math.sqrt(1 - y * y);
       const x = Math.cos(angle) * reach;
       const z = Math.sin(angle) * reach;
-      const highlight = Math.max(0, 0.73 * y + 0.64 * Math.cos(angle - radial) * reach) ** 4;
-      const rubyTone = between(0.75, 1.22);
+      const highlight = Math.max(0, 0.72 * y + 0.66 * Math.cos(angle - radial) * reach) ** 3.6;
+      const tone = between(0.76, 1.18);
       add(particleKind.ruby, [point[0] + size * x, point[1] + size * y, point[2] + size * z],
-        [rubyRgb[0] * rubyTone + highlight * 0.85, rubyRgb[1] * rubyTone + highlight * 0.30, rubyRgb[2] * rubyTone + highlight * 0.31],
-        between(1.15, 2.18) + highlight * 0.48, order);
+        [
+          baseRgb[0] * tone + highlight * 0.92,
+          baseRgb[1] * tone + highlight * 0.82,
+          baseRgb[2] * tone + highlight * 0.86,
+        ],
+        between(1.30, 2.38) + highlight * 0.55, order);
     }
   }
 
@@ -201,7 +224,7 @@ export function createTreeData(theme = {}) {
     const angle = between(0, TAU);
     const falloff = Math.max(0.08, 1 - radius / 4.75);
     const light = between(0.06, 0.28) * falloff;
-    const warm = random() < 0.26;
+    const warm = random() < 0.16;
     const tint = warm ? goldRgb : silverRgb;
     add(particleKind.ground, [Math.cos(angle) * radius, -3.45 + between(-0.038, 0.038), Math.sin(angle) * radius],
       [light * tint[0] * 0.82, light * tint[1] * 0.88, light * tint[2] * 1.05], between(0.9, 1.95), random());

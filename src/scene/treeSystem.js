@@ -207,8 +207,8 @@ const vertexShader = /* glsl */ `
       float radial = max(0.35, length(point.xz));
       float facing = clamp((mv.z - axisZ) / radial, -1.0, 1.0);
       float treePhase = (1.0 - uGate) * (uBurstTime >= 0.0 ? smoothstep(2.9, 5.1, uBurstTime) : 1.0);
-      float backLight = kind < 0.5 ? 0.46 : kind < 1.5 ? 0.52 : kind < 3.5 ? 0.54 : 0.66;
-      float frontLight = kind < 0.5 ? 1.22 : kind < 1.5 ? 1.38 : 1.32;
+      float backLight = kind < 0.5 ? 0.46 : kind < 1.5 ? 0.52 : kind < 2.5 ? 0.54 : kind < 3.5 ? 0.52 : 0.66;
+      float frontLight = kind < 0.5 ? 1.22 : kind < 1.5 ? 1.38 : kind < 2.5 ? 1.32 : kind < 3.5 ? 1.44 : 1.26;
       float depthShade = mix(1.0, mix(backLight, frontLight, smoothstep(-0.85, 0.85, facing)), treePhase);
       intensity *= depthShade;
       if (kind < 0.5) {
@@ -354,9 +354,9 @@ export function createTreeSystem(scene, theme) {
     },
     uCoreGlow: {
       value: new THREE.Vector3(
-        (silverRgb[0] * 0.55 + goldRgb[0] * 0.45) * 0.022,
-        (silverRgb[1] * 0.55 + goldRgb[1] * 0.45) * 0.022,
-        (silverRgb[2] * 0.55 + goldRgb[2] * 0.45) * 0.022,
+        (silverRgb[0] * 0.85 + goldRgb[0] * 0.15) * 0.024,
+        (silverRgb[1] * 0.85 + goldRgb[1] * 0.15) * 0.024,
+        (silverRgb[2] * 0.85 + goldRgb[2] * 0.15) * 0.024,
       ),
     },
   };

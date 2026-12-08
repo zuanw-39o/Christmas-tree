@@ -1,7 +1,6 @@
 export const INTRO_END = 16.6;
 export const BURST_DURATION = 5.5;
 export const PULSE_INTERVAL = 18;
-export const STAR_READY = 11.2;
 
 export const cue = Object.freeze({
   wind: 0.9,
@@ -15,6 +14,8 @@ export const cue = Object.freeze({
   aurora: 13.8,
   greeting: 14.4,
 });
+
+export const STAR_READY = cue.greeting;
 
 export const lineTimes = [
   0, 0.5, 0.76, cue.wind, cue.rise, cue.silver, cue.gold, cue.blue,

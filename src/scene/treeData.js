@@ -17,16 +17,32 @@ export function createRandom(seed) {
 const radiusAt = (height) => 2.85 * (1 - height) ** 0.88 + 0.045;
 const heightAt = (height) => BASE + height * CROWN_HEIGHT;
 
+// Group 15 tiers into 5 distinct layered spruce bough skirts (wide frosted shelves + deep tucked shadow gaps).
+const tierSkirtScale = (index, total) => {
+  const apexBlend = Math.min(1, Math.max(0, (index / (total - 1) - 0.78) / 0.22));
+  const shelf = [1.14, 0.92, 0.72][index % 3];
+  return shelf + (1.0 - shelf) * apexBlend * 0.70;
+};
+
+const skirtAtLevel = (level) => {
+  const shelfWave = 0.5 + 0.5 * Math.cos(level * 5 * TAU);
+  const apexBlend = Math.min(1, Math.max(0, (level - 0.78) / 0.22));
+  return (0.74 + 0.36 * shelfWave) * (1 - apexBlend * 0.65) + apexBlend * 0.65;
+};
+
 const tiers = Array.from({ length: 15 }, (_, index) => {
   const level = index / 15;
   const count = Math.round(18 - level * 12);
+  const skirt = tierSkirtScale(index, 15);
+  const shelfLift = index % 3 === 0 ? -0.07 : index % 3 === 2 ? 0.06 : 0.0;
   return {
     level,
+    skirt,
     branches: Array.from({ length: count }, (_, branch) => ({
       angle: branch / count * TAU + index * 2.39996,
-      length: radiusAt(level) * (0.78 + 0.17 * Math.sin(branch * 7.27 + index * 3.05)),
-      dip: 0.14 + 0.13 * (0.5 + 0.5 * Math.cos(branch * 3.31 + index)),
-      lift: 0.13 * Math.sin(branch * 2.91 + index * 4.14),
+      length: radiusAt(level) * skirt * (0.80 + 0.16 * Math.sin(branch * 7.27 + index * 3.05)),
+      dip: 0.12 + 0.11 * (0.5 + 0.5 * Math.cos(branch * 3.31 + index)) + (index % 3 === 0 ? 0.06 : 0),
+      lift: 0.10 * Math.sin(branch * 2.91 + index * 4.14) + shelfLift,
     })),
   };
 });
@@ -50,6 +66,7 @@ export function createTreeData(theme = {}) {
   const ornamentAltRgb = theme.ornamentAlt ?? [1.52, 0.86, 0.16];
   const copperRgb = theme.copper ?? [1.0, 0.38, 0.15];
   const starRgb = theme.star ?? [1.38, 1.01, 0.52];
+  const snowRgb = theme.snowColor ?? [0.92, 0.96, 1.0];
   const random = createRandom(124199);
   const positions = [];
   const colors = [];
@@ -62,45 +79,64 @@ export function createTreeData(theme = {}) {
     details.push(kind, size, order, random());
   };
 
-  for (let i = 0; i < 21600; i++) {
+  for (let i = 0; i < 23600; i++) {
     const tier = tiers[Math.floor(random() ** 1.28 * tiers.length)];
     const branch = tier.branches[Math.floor(random() * tier.branches.length)];
-    const twigRoot = Math.floor(between(2, 10)) / 11;
-    const twig = random() ** 0.72;
+    const twigRoot = 0.28 + Math.floor(between(0, 8)) / 11;
+    const twig = random() ** 0.68;
     const sign = random() < 0.5 ? -1 : 1;
-    const mainStem = random() < 0.24;
-    const along = mainStem ? between(0.10, 1.04) : twigRoot + (1 - twigRoot) * twig * 0.57;
-    const spread = mainStem ? 0 : sign * (1 - twigRoot) * branch.length * twig * 0.30;
-    const fuzzy = between(-0.095, 0.095) * (0.48 + 0.52 * (1 - tier.level));
+    const mainStem = random() < 0.22;
+    const along = mainStem ? 0.24 + random() ** 0.72 * 0.80 : Math.min(1.05, twigRoot + (1 - twigRoot) * twig * 0.64);
+    const spread = mainStem ? 0 : sign * (1 - twigRoot * 0.72) * branch.length * twig * 0.32;
+    const fuzzy = between(-0.085, 0.085) * (0.48 + 0.52 * (1 - tier.level));
     const point = branchPoint(tier, branch, along, spread + fuzzy);
-    point[1] += between(-0.14, 0.14) * (1 - 0.42 * along) - twig * 0.05;
+    const yJitter = between(-0.09, 0.09) * (1 - 0.38 * along) - twig * 0.04;
+    point[1] += yJitter;
+
+    const hNorm = Math.min(1, Math.max(0, (point[1] - BASE) / CROWN_HEIGHT));
+    const radialAO = 0.24 + 0.92 * along ** 1.25;
+    const shelfT = Math.min(1, Math.max(0, (tier.skirt - 0.72) / 0.42));
+    const shelfShade = 0.46 + 0.80 * shelfT ** 1.15;
+    const upperFace = 0.66 + 0.54 * Math.min(1, Math.max(0, (yJitter + 0.08) / 0.16));
+    const tipFrost = Math.max(0, (along - 0.62) / 0.42) * Math.max(0.24, shelfT);
+    const starSpill = Math.max(0, (hNorm - 0.62) / 0.38) ** 1.4;
+    const baseShadow = hNorm < 0.14 ? 0.80 + 0.20 * (hNorm / 0.14) : 1.0;
+
     const glint = random();
-    const light = 0.175 + 0.34 * glint ** 2.6 + (glint > 0.980 ? 0.76 : 0);
-    const ice = between(0.66, 1.0);
+    const baseLight = (0.16 + 0.35 * glint ** 2.4 + (glint > 0.974 ? 0.74 : 0)) *
+      radialAO * shelfShade * upperFace * baseShadow + starSpill * 0.09 + tipFrost * 0.12;
+    const ice = between(0.68, 1.0);
+    const frostMix = Math.min(0.42, tipFrost * (0.22 + 0.24 * glint));
+    const starMix = Math.min(0.34, starSpill * (0.20 + 0.16 * along));
+    const r = silverRgb[0] * ice * (1 - frostMix - starMix) + snowRgb[0] * 1.16 * frostMix + starRgb[0] * 0.90 * starMix;
+    const g = silverRgb[1] * (0.94 + 0.08 * ice) * (1 - frostMix - starMix) + snowRgb[1] * 1.16 * frostMix + starRgb[1] * 0.90 * starMix;
+    const b = silverRgb[2] * (1 - frostMix - starMix) + snowRgb[2] * 1.18 * frostMix + starRgb[2] * 0.90 * starMix;
     add(particleKind.silver, point, [
-      light * silverRgb[0] * ice,
-      light * silverRgb[1] * (0.94 + 0.08 * ice),
-      light * silverRgb[2],
+      baseLight * r,
+      baseLight * g,
+      baseLight * b,
     ],
-      between(1.0, 2.08) + glint ** 4 * 1.05, (point[1] - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
+      between(0.95, 2.02) + glint ** 4 * 1.05 + tipFrost * 0.18, (point[1] - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
   }
 
-  // Lush inner crown foliage & warm fairy sparkles filling the core without washing out front ornaments.
-  for (let i = 0; i < 4600; i++) {
+  // Deep inner crown volume & warm fairy sparkles following the tiered bough silhouette.
+  for (let i = 0; i < 2600; i++) {
     const level = random() ** 1.22 * 0.92;
     const angle = between(0, TAU);
-    const maxR = radiusAt(level);
-    const radial = maxR * (0.06 + random() ** 0.78 * 0.72);
-    const y = heightAt(level) + between(-0.18, 0.22);
+    const maxR = radiusAt(level) * skirtAtLevel(level);
+    const radial = maxR * (0.12 + random() ** 0.80 * 0.54);
+    const y = heightAt(level) + between(-0.14, 0.16);
     const coreDepth = 1 - radial / (maxR + 0.01);
-    const warmMix = random() < (0.08 + 0.08 * coreDepth);
+    const warmMix = random() < (0.14 + 0.14 * coreDepth);
     const base = warmMix ? goldRgb : silverRgb;
-    const light = between(0.11, 0.25) + coreDepth * 0.08 + (random() < 0.045 ? 0.34 : 0);
+    const sparkle = random() < 0.065 ? 0.38 : 0;
+    const shelfBand = 0.45 + 0.55 * (0.5 + 0.5 * Math.cos(level * 5 * TAU));
+    const light = (between(0.035, 0.095) + coreDepth * 0.03) * shelfBand + sparkle;
     add(particleKind.silver, [Math.cos(angle) * radial, y, Math.sin(angle) * radial], [
       light * base[0],
       light * base[1],
       light * base[2],
-    ], between(1.08, 2.15), (y - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
+    ], between(1.02, 2.05), (y - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
   }
 
   // Flowing champagne-gold spiral garland with crisp contrast.

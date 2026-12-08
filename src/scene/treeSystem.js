@@ -289,16 +289,25 @@ const vertexShader = /* glsl */ `
 
     vec4 mv = modelViewMatrix * vec4(point, 1.0);
     if (kind < 4.5) {
-      float axisZ = (modelViewMatrix * vec4(0.0, point.y, 0.0, 1.0)).z;
+      vec3 axisMv = (modelViewMatrix * vec4(0.0, point.y, 0.0, 1.0)).xyz;
       float radial = max(0.35, length(point.xz));
-      float facing = clamp((mv.z - axisZ) / radial, -1.0, 1.0);
+      float facing = clamp((mv.z - axisMv.z) / radial, -1.0, 1.0);
+      float frontness = smoothstep(-0.85, 0.85, facing);
       float treePhase = (1.0 - uGate) * (uBurstTime >= 0.0 ? smoothstep(2.9, 5.1, uBurstTime) : 1.0);
-      float backLight = kind < 0.5 ? 0.46 : kind < 1.5 ? 0.52 : kind < 2.5 ? 0.54 : kind < 3.5 ? 0.46 : 0.66;
-      float frontLight = kind < 0.5 ? 1.22 : kind < 1.5 ? 1.38 : kind < 2.5 ? 1.32 : kind < 3.5 ? 1.18 : 1.26;
-      float depthShade = mix(1.0, mix(backLight, frontLight, smoothstep(-0.85, 0.85, facing)), treePhase);
-      intensity *= depthShade;
+      float coreActive = smoothstep(3.75, 5.10, uIntro) * treePhase;
+      float hCrown = clamp((point.y - CROWN_BASE) / CROWN_HEIGHT, 0.0, 1.0);
+      float coreR = (2.85 * pow(max(0.0, 1.0 - hCrown), 0.88) + 0.045) * 0.68;
+      float lateral = length(mv.xy - axisMv.xy);
+      float behindCore = smoothstep(0.18, -0.35, facing) *
+        (1.0 - smoothstep(coreR * 0.52, coreR * 1.10, lateral)) * coreActive;
+
+      float backLight = kind < 0.5 ? 0.28 : kind < 1.5 ? 0.40 : kind < 2.5 ? 0.42 : kind < 3.5 ? 0.36 : 0.58;
+      float frontLight = kind < 0.5 ? 1.28 : kind < 1.5 ? 1.42 : kind < 2.5 ? 1.36 : kind < 3.5 ? 1.22 : 1.28;
+      float depthShade = mix(1.0, mix(backLight, frontLight, frontness), treePhase);
+      float coreOcclusion = mix(1.0, kind < 0.5 ? 0.42 : 0.48, behindCore);
+      intensity *= depthShade * coreOcclusion;
       if (kind < 0.5) {
-        tint *= mix(1.0, mix(0.86, 1.08, smoothstep(-0.85, 0.85, facing)), treePhase);
+        tint *= mix(vec3(1.0), mix(vec3(0.74, 0.80, 0.96), vec3(1.06, 1.03, 1.02), frontness), treePhase);
       }
     }
 
@@ -374,10 +383,10 @@ const coreFragmentShader = /* glsl */ `
 
   void main() {
     float ndotv = clamp(dot(normalize(vNormalView), normalize(vViewDir)), 0.0, 1.0);
-    float silhouette = smoothstep(0.05, 0.72, ndotv);
-    float innerHeart = pow(smoothstep(0.18, 0.96, ndotv), 1.8) * (1.0 - 0.36 * vHeight);
+    float silhouette = smoothstep(0.16, 0.86, ndotv);
+    float innerHeart = pow(smoothstep(0.22, 0.96, ndotv), 1.8) * (1.0 - 0.36 * vHeight);
     float verticalMask = smoothstep(0.0, 0.14, vHeight) * (1.0 - smoothstep(0.86, 1.0, vHeight));
-    float alpha = 0.72 * pow(silhouette, 1.15) * verticalMask * uCoreOpacity;
+    float alpha = 0.82 * pow(silhouette, 1.35) * verticalMask * uCoreOpacity;
     if (alpha < 0.002) discard;
     vec3 bodyColor = uCoreShadow + uCoreGlow * innerHeart;
     gl_FragColor = vec4(bodyColor, alpha);
@@ -436,14 +445,14 @@ const groundGlowFragmentShader = /* glsl */ `
 `;
 
 function createCoreGeometry() {
-  const geometry = new THREE.CylinderGeometry(1, 1, 1, 36, 16, true);
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, 36, 20, true);
   const pos = geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
     const h = THREE.MathUtils.clamp(y + 0.5, 0, 1);
-    const radius = (2.85 * (1 - h) ** 0.88 + 0.045) * 0.86;
+    const radius = (2.85 * (1 - h) ** 0.88 + 0.045) * 0.68;
     pos.setXYZ(i, x * radius, -2.65 + h * 5.4, z * radius);
   }
   pos.needsUpdate = true;
@@ -485,16 +494,16 @@ export function createTreeSystem(scene, theme) {
     uCoreOpacity: { value: 0 },
     uCoreShadow: {
       value: new THREE.Vector3(
-        0.005 + silverRgb[0] * 0.010,
-        0.006 + silverRgb[1] * 0.010,
-        0.011 + silverRgb[2] * 0.010,
+        0.003 + silverRgb[0] * 0.005,
+        0.004 + silverRgb[1] * 0.005,
+        0.007 + silverRgb[2] * 0.005,
       ),
     },
     uCoreGlow: {
       value: new THREE.Vector3(
-        (silverRgb[0] * 0.85 + goldRgb[0] * 0.15) * 0.024,
-        (silverRgb[1] * 0.85 + goldRgb[1] * 0.15) * 0.024,
-        (silverRgb[2] * 0.85 + goldRgb[2] * 0.15) * 0.024,
+        (silverRgb[0] * 0.85 + goldRgb[0] * 0.15) * 0.008,
+        (silverRgb[1] * 0.85 + goldRgb[1] * 0.15) * 0.008,
+        (silverRgb[2] * 0.85 + goldRgb[2] * 0.15) * 0.008,
       ),
     },
   };

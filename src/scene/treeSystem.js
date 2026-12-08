@@ -194,16 +194,19 @@ const vertexShader = /* glsl */ `
       float pop = bulbReveal * (1.0 - bulbReveal) * 4.0;
       intensity = bulbReveal * pulse * 1.12 * (1.0 + 0.65 * pop);
       size *= 1.0 + 0.45 * pop;
-      if (size > 3.2) {
-        vStarGlint = 0.58 + 0.44 * pulse + 0.65 * pop;
+      if (size > 3.55) {
+        vStarGlint = 0.62 + 0.44 * pulse + 0.65 * pop;
       } else {
         vStarGlint = max(vStarGlint, 0.55 * pop);
       }
     } else if (kind < 3.5) {
       float ornReveal = reveal(${cue.ruby.toFixed(2)}, 0.54, order, 0.40);
       float pop = ornReveal * (1.0 - ornReveal) * 4.0;
-      intensity = ornReveal * (0.62 + 0.18 * flicker) * 1.12 * (1.0 + 0.55 * pop);
+      intensity = ornReveal * (0.64 + 0.18 * flicker) * 1.15 * (1.0 + 0.55 * pop);
       size *= 1.0 + 0.35 * pop;
+      if (size > 2.22) {
+        vStarGlint = max(vStarGlint, 0.30 + 0.25 * flicker);
+      }
     } else if (kind < 4.5) {
       intensity = reveal(${cue.copper.toFixed(2)}, 0.48, order, 0.38) * 0.78 * flicker;
     } else if (kind < 5.5) {

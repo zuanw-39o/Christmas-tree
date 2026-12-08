@@ -139,42 +139,67 @@ export function createTreeData(theme = {}) {
     ], between(1.02, 2.05), (y - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
   }
 
-  // Flowing champagne-gold spiral garland with crisp contrast.
+  // Flowing champagne-gold spiral garland with natural catenary swags draped between outer boughs.
   for (let i = 0; i < 3200; i++) {
     const along = (i + random()) / 3200;
     const strand = i % 2 === 0 ? 1 : -1;
     const level = 0.032 + along * 0.90;
     const angle = along * TAU * 4.35 + 0.72;
+    const swag = Math.sin(angle * 3.0) ** 2;
+    const anchorRadius = radiusAt(level) * Math.max(0.95, skirtAtLevel(level) * 0.95);
+    const swagOut = 0.082 * (1 - level * 0.45) * swag;
+    const swagDrop = 0.185 * (1 - level * 0.55) * swag;
     const weave = Math.sin(angle * 6.0);
-    const radius = radiusAt(level) * 0.955 + 0.056 * strand * Math.cos(angle * 6.0) + between(-0.042, 0.042);
-    const y = heightAt(level) - 0.05 + strand * 0.054 * weave + between(-0.040, 0.040);
-    const light = between(0.32, 0.78) + (random() < 0.10 ? 0.68 : 0);
+    const radius = anchorRadius + swagOut + 0.048 * strand * Math.cos(angle * 6.0) + between(-0.036, 0.036);
+    const y = heightAt(level) - 0.03 - swagDrop + strand * 0.044 * weave + between(-0.032, 0.032);
+    const peakGlint = (1 - swag) * 0.22;
+    const light = between(0.32, 0.78) + peakGlint + (random() < 0.10 ? 0.68 : 0);
     const goldWarm = between(0.88, 1.12);
     add(particleKind.gold, [Math.cos(angle) * radius, y, Math.sin(angle) * radius],
-      [light * goldRgb[0], light * goldRgb[1] * goldWarm, light * goldRgb[2] * goldWarm], between(1.30, 2.55), along);
+      [light * goldRgb[0], light * goldRgb[1] * goldWarm, light * goldRgb[2] * goldWarm], between(1.28, 2.50), along);
   }
 
-  function ornamentPosition(index, count, offset, start, span, radiusScale) {
+  function ornamentPosition(index, count, offset, start, span, radiusScale, followSkirt = false) {
     const level = start + span * ((index + between(0.18, 0.82)) / count);
     const angle = index * 2.39996 + offset + between(-0.13, 0.13);
-    const radius = radiusAt(level) * radiusScale * between(0.91, 1.04);
+    const skirtFactor = followSkirt ? Math.max(0.90, skirtAtLevel(level) * 0.96) : 1.0;
+    const radius = radiusAt(level) * radiusScale * skirtFactor * between(0.92, 1.04);
     return [Math.cos(angle) * radius, heightAt(level) + between(-0.1, 0.1), Math.sin(angle) * radius];
   }
 
+  // Dual-depth fairy bulbs: even indices glow softly from within the crown, odd indices twinkle sharply on outer bough tips.
   for (let i = 0; i < 96; i++) {
-    const point = ornamentPosition(i, 96, 0.3, 0.03, 0.89, 0.90);
+    const isOuter = i % 2 === 1;
+    const point = ornamentPosition(i, 96, 0.3, 0.03, 0.89, isOuter ? 0.98 : 0.68, isOuter);
     const order = random();
     anchors.push({ point, label: 'blue.light()', color: '#8ed9ff', order, kind: particleKind.blue });
+    const innerCoreRgb = [
+      blueCore[0] * 0.56 + goldRgb[0] * 0.32,
+      blueCore[1] * 0.56 + goldRgb[1] * 0.32,
+      blueCore[2] * 0.56 + goldRgb[2] * 0.32,
+    ];
+    const outerCoreRgb = [blueCore[0] * 1.10, blueCore[1] * 1.10, blueCore[2] * 1.10];
+    const innerHaloRgb = [
+      blueHalo[0] * 0.72 + goldRgb[0] * 0.16,
+      blueHalo[1] * 0.72 + goldRgb[1] * 0.16,
+      blueHalo[2] * 0.72 + goldRgb[2] * 0.16,
+    ];
     for (let j = 0; j < 6; j++) {
-      const position = point.map((value) => value + (j === 0 ? 0 : between(-0.045, 0.045)));
-      add(particleKind.blue, position, j === 0 ? blueCore : blueHalo,
-        j === 0 ? between(3.6, 5.0) : between(1.1, 2.2), order);
+      const spread = isOuter ? 0.040 : 0.062;
+      const position = point.map((value) => value + (j === 0 ? 0 : between(-spread, spread)));
+      const rgb = j === 0
+        ? (isOuter ? outerCoreRgb : innerCoreRgb)
+        : (isOuter ? blueHalo : innerHaloRgb);
+      const ptSize = j === 0
+        ? (isOuter ? between(3.95, 5.15) : between(2.65, 3.35))
+        : (isOuter ? between(1.05, 1.95) : between(1.65, 2.75));
+      add(particleKind.blue, position, rgb, ptSize, order);
     }
   }
 
   for (let i = 0; i < 36; i++) {
-    const point = ornamentPosition(i, 36, 2.3, 0.05, 0.82, 0.95);
-    const size = between(0.084, 0.126) * (1 - i / 115);
+    const point = ornamentPosition(i, 36, 2.3, 0.05, 0.82, 0.98, true);
+    const size = between(0.088, 0.130) * (1 - i / 115);
     const order = random();
     const useAlt = i % 2 === 1;
     const baseRgb = useAlt ? ornamentAltRgb : rubyRgb;
@@ -192,9 +217,9 @@ export function createTreeData(theme = {}) {
       const capR = size * 0.28;
       add(particleKind.ruby, [
         point[0] + Math.cos(capAngle) * capR,
-        point[1] + size * 1.04 + between(-0.010, 0.010),
+        point[1] + size * 1.05 + between(-0.010, 0.010),
         point[2] + Math.sin(capAngle) * capR,
-      ], [goldRgb[0] * 0.82, goldRgb[1] * 0.82, goldRgb[2] * 0.82], between(1.05, 1.55), order);
+      ], [goldRgb[0] * 1.04, goldRgb[1] * 1.04, goldRgb[2] * 1.04], between(1.12, 1.65), order);
     }
     for (let j = 0; j < 48; j++) {
       const y = between(-1, 1);
@@ -202,15 +227,17 @@ export function createTreeData(theme = {}) {
       const reach = Math.sqrt(1 - y * y);
       const x = Math.cos(angle) * reach;
       const z = Math.sin(angle) * reach;
-      const highlight = Math.max(0, 0.72 * y + 0.66 * Math.cos(angle - radial) * reach) ** 3.8;
-      const tone = between(0.68, 1.02);
+      const facingDot = 0.56 * Math.cos(angle - radial) * reach + 0.52 * y + 0.25;
+      const sphereShade = (0.28 + 0.92 * Math.min(1, Math.max(0, (facingDot + 0.65) / 1.65)) ** 1.35) * between(0.86, 1.06);
+      const highlight = Math.max(0, 0.68 * y + 0.72 * Math.cos(angle - radial) * reach) ** 5.2;
+      const rimBounce = Math.max(0, -y) * 0.14;
       add(particleKind.ruby, [point[0] + size * x, point[1] + size * y, point[2] + size * z],
         [
-          baseRgb[0] * tone + highlight * 0.72,
-          baseRgb[1] * tone + highlight * 0.64,
-          baseRgb[2] * tone + highlight * 0.68,
+          baseRgb[0] * sphereShade + highlight * 1.02 + goldRgb[0] * rimBounce,
+          baseRgb[1] * sphereShade + highlight * 0.94 + goldRgb[1] * rimBounce,
+          baseRgb[2] * sphereShade + highlight * 0.98 + goldRgb[2] * rimBounce,
         ],
-        between(1.12, 1.98) + highlight * 0.40, order);
+        between(1.08, 1.92) + highlight * 0.58, order);
     }
   }
 

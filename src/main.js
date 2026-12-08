@@ -75,11 +75,7 @@ composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 
 const star = new THREE.Vector3(0, STAR_Y, 0);
-const treeBasePoint = new THREE.Vector3(0, -2.65, 0);
-const treeTopPoint = new THREE.Vector3(0, 2.85, 0);
 const projected = new THREE.Vector3();
-const projectedTop = new THREE.Vector3();
-const projectedBase = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
 const rayPointer = new THREE.Vector2();
 const activePointers = new Set();
@@ -208,21 +204,7 @@ function render(immediate = false) {
   camera.updateMatrixWorld();
   tree.update(time, introTime, camera, gateBlend);
   snow.update(time, introTime, gateBlend);
-
-  projectedBase.copy(treeBasePoint).project(camera);
-  projectedTop.copy(treeTopPoint).project(camera);
-  const duckIntro = THREE.MathUtils.smoothstep(introTime, cue.silver, cue.silver + 2.2);
-  const duckGate = 1 - THREE.MathUtils.smoothstep(gateBlend, 0, 0.65);
-  const bp = tree.burst.progress;
-  const duckBurst = tree.burst.state === 'idle'
-    ? 1
-    : 1 - THREE.MathUtils.smoothstep(bp, 0, 0.08) * (1 - THREE.MathUtils.smoothstep(bp, 0.56, 0.93));
-  aurora.update(time, introTime, gateBlend, {
-    x: (projectedTop.x + projectedBase.x) * 0.25 + 0.5,
-    baseY: (projectedBase.y + 1) * 0.5,
-    topY: (projectedTop.y + 1) * 0.5,
-    duck: duckIntro * duckGate * duckBurst,
-  });
+  aurora.update(time, introTime, gateBlend);
   greeting.render(time, introTime, immediate);
 
   const bursting = tree.burst.state !== 'idle';

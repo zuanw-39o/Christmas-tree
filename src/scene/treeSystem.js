@@ -298,6 +298,57 @@ const coreFragmentShader = /* glsl */ `
   }
 `;
 
+const quadVertexShader = /* glsl */ `
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const starHaloFragmentShader = /* glsl */ `
+  uniform float uTime;
+  uniform float uHaloAlpha;
+  uniform vec3 uStarColor;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    float halo = exp(-r * r * 8.5) * 0.11 + exp(-r * r * 26.0) * 0.15;
+    float breath = 0.80 + 0.20 * sin(uTime * 1.9);
+    float flareH = exp(-abs(p.y) * 40.0) * exp(-abs(p.x) * 3.8);
+    float flareV = exp(-abs(p.x) * 40.0) * exp(-abs(p.y) * 3.8);
+    float crossFlare = (flareH + flareV) * 0.22 * breath;
+    float edge = 1.0 - smoothstep(0.42, 1.0, r);
+    float strength = (halo + crossFlare) * edge * uHaloAlpha;
+    if (strength < 0.002) discard;
+    gl_FragColor = vec4(uStarColor * strength, 1.0);
+  }
+`;
+
+const groundGlowFragmentShader = /* glsl */ `
+  uniform float uGroundAlpha;
+  uniform vec3 uInnerColor;
+  uniform vec3 uOuterColor;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    float inner = exp(-r * r * 9.0) * 0.085;
+    float outer = exp(-r * r * 3.2) * 0.038;
+    float edge = 1.0 - smoothstep(0.45, 1.0, r);
+    vec3 col = mix(uOuterColor, uInnerColor, exp(-r * r * 4.5));
+    float strength = (inner + outer) * edge * uGroundAlpha;
+    if (strength < 0.002) discard;
+    gl_FragColor = vec4(col * strength, 1.0);
+  }
+`;
+
 function createCoreGeometry() {
   const geometry = new THREE.CylinderGeometry(1, 1, 1, 36, 16, true);
   const pos = geometry.attributes.position;
@@ -343,6 +394,7 @@ export function createTreeSystem(scene, theme) {
   });
   const silverRgb = theme?.silver ?? [0.79, 0.96, 1.19];
   const goldRgb = theme?.gold ?? [1.25, 0.79, 0.35];
+  const starRgb = theme?.star ?? [1.38, 1.01, 0.52];
   const coreUniforms = {
     uCoreOpacity: { value: 0 },
     uCoreShadow: {
@@ -375,6 +427,47 @@ export function createTreeSystem(scene, theme) {
   coreCone.frustumCulled = false;
   coreCone.renderOrder = 0;
 
+  const haloUniforms = {
+    uTime: uniforms.uTime,
+    uHaloAlpha: { value: 0 },
+    uStarColor: { value: new THREE.Vector3(starRgb[0] * 0.72, starRgb[1] * 0.72, starRgb[2] * 0.72) },
+  };
+  const starHaloGeometry = new THREE.PlaneGeometry(2.35, 2.35);
+  const starHaloMaterial = new THREE.ShaderMaterial({
+    uniforms: haloUniforms,
+    vertexShader: quadVertexShader,
+    fragmentShader: starHaloFragmentShader,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const starHalo = new THREE.Mesh(starHaloGeometry, starHaloMaterial);
+  starHalo.position.set(0, STAR_Y, 0);
+  starHalo.frustumCulled = false;
+  starHalo.renderOrder = 2;
+
+  const groundUniforms = {
+    uGroundAlpha: { value: 0 },
+    uInnerColor: { value: new THREE.Vector3(goldRgb[0] * 0.38, goldRgb[1] * 0.38, goldRgb[2] * 0.38) },
+    uOuterColor: { value: new THREE.Vector3(silverRgb[0] * 0.26, silverRgb[1] * 0.26, silverRgb[2] * 0.26) },
+  };
+  const groundGeometry = new THREE.PlaneGeometry(6.8, 6.8);
+  const groundMaterial = new THREE.ShaderMaterial({
+    uniforms: groundUniforms,
+    vertexShader: quadVertexShader,
+    fragmentShader: groundGlowFragmentShader,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const groundGlow = new THREE.Mesh(groundGeometry, groundMaterial);
+  groundGlow.rotation.x = -Math.PI / 2;
+  groundGlow.position.set(0, -3.46, 0);
+  groundGlow.frustumCulled = false;
+  groundGlow.renderOrder = 0;
+
   const material = createMaterial(0);
   const trailMaterial = createMaterial(1);
   const points = new THREE.Points(geometry, material);
@@ -383,7 +476,7 @@ export function createTreeSystem(scene, theme) {
   trails.frustumCulled = false;
   trails.renderOrder = 1;
   points.renderOrder = 1;
-  scene.add(coreCone, trails, points);
+  scene.add(coreCone, groundGlow, trails, points, starHalo);
 
   const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
   const starCollider = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), hitMaterial);
@@ -460,13 +553,23 @@ export function createTreeSystem(scene, theme) {
         : 1;
       coreUniforms.uCoreOpacity.value = introReveal * gateFade * burstFade;
       coreCone.visible = coreUniforms.uCoreOpacity.value > 0.002;
+      groundUniforms.uGroundAlpha.value = introReveal * gateFade * burstFade;
+      groundGlow.visible = groundUniforms.uGroundAlpha.value > 0.002;
+      const starReveal = THREE.MathUtils.smoothstep(intro, cue.star + 0.25, cue.star + 1.35);
+      haloUniforms.uHaloAlpha.value = starReveal * gateFade * burstFade;
+      starHalo.visible = haloUniforms.uHaloAlpha.value > 0.002;
+      if (starHalo.visible) starHalo.quaternion.copy(camera.quaternion);
       const pulse = pulseStart < 0 ? -1 : (time - pulseStart) / 1.72;
       uniforms.uPulse.value = pulse >= 0 && pulse < 1 ? -3.9 + pulse * 8.1 : -5;
     },
     dispose() {
-      scene.remove(coreCone, points, trails, starCollider, canopyCollider);
+      scene.remove(coreCone, groundGlow, starHalo, points, trails, starCollider, canopyCollider);
       coreGeometry.dispose();
       coreMaterial.dispose();
+      starHaloGeometry.dispose();
+      starHaloMaterial.dispose();
+      groundGeometry.dispose();
+      groundMaterial.dispose();
       geometry.dispose();
       material.dispose();
       trailMaterial.dispose();

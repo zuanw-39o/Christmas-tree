@@ -103,7 +103,7 @@ function renderClauses(node, text) {
     </div>
     <p class="burst-wish" aria-live="polite" aria-hidden="true"></p>
     <p class="interaction-hint" aria-hidden="true">${
-      coarsePointer ? '轻点树顶星星 · 指尖可旋转缩放' : '轻点树顶星星 · 拖拽旋转 · 滚轮缩放'
+      coarsePointer ? '点星星或夜空 · 指尖旋转缩放' : '点星星或夜空 · 拖拽旋转 · 滚轮缩放'
     }</p>
     <section class="intro-gate" aria-label="开启圣诞树">
       <p class="gate-recipient" aria-hidden="true"></p>

@@ -110,6 +110,8 @@ let introSeeking = false;
 let nextPulse = Infinity;
 let minimalMode = config.minimalOnLoad;
 let starScreenPos = { x: 0, y: 0, visible: false };
+let prevRawYaw = Math.atan2(camera.position.x, camera.position.z);
+let continuousYaw = 0;
 let autoplayPending = false;
 let starDiscovered = false;
 let userInteracted = false;
@@ -202,9 +204,15 @@ function updateHover(force = false) {
 function render(immediate = false) {
   if (!bounds) return;
   camera.updateMatrixWorld();
+  const nextRawYaw = Math.atan2(camera.position.x, camera.position.z);
+  let yawDelta = nextRawYaw - prevRawYaw;
+  if (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+  if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+  continuousYaw += yawDelta;
+  prevRawYaw = nextRawYaw;
   tree.update(time, introTime, camera, gateBlend);
   snow.update(time, introTime, gateBlend);
-  aurora.update(time, introTime, gateBlend);
+  aurora.update(time, introTime, gateBlend, continuousYaw);
   greeting.render(time, introTime, immediate);
 
   const bursting = tree.burst.state !== 'idle';
@@ -436,8 +444,19 @@ function endPointer(event) {
     lastClick = event.type === 'pointerup' && !movedTooFar(event);
     const wasTouch = press.touch;
     press = null;
-    if (lastClick && tree.ready(introTime) && isStarHit(event.clientX, event.clientY, wasTouch)) {
-      startBurst();
+    if (lastClick) {
+      if (tree.ready(introTime) && isStarHit(event.clientX, event.clientY, wasTouch)) {
+        startBurst();
+      } else if (launched && introTime >= cue.silver && tree.burst.state === 'idle' &&
+          hits(event.clientX, event.clientY, tree.canopyCollider)) {
+        triggerPulse();
+      } else if (launched && cameraGlideDone && bounds) {
+        const uvX = (event.clientX - bounds.left) / bounds.width;
+        const uvY = 1 - (event.clientY - bounds.top) / bounds.height;
+        if (uvY > 0.14) {
+          aurora.spawnMeteor(uvX, uvY, time);
+        }
+      }
     }
   }
   updateHover(true);
@@ -446,12 +465,6 @@ function endPointer(event) {
 window.addEventListener('pointerup', endPointer, true);
 window.addEventListener('pointercancel', endPointer, true);
 canvas.addEventListener('lostpointercapture', endPointer);
-canvas.addEventListener('dblclick', (event) => {
-  if (launched && lastClick && event.button === 0 && introTime >= cue.silver && tree.burst.state === 'idle' &&
-      hits(event.clientX, event.clientY, tree.canopyCollider)) {
-    triggerPulse();
-  }
-});
 controls.addEventListener('end', () => { rotateAfter = time + 0.8; });
 
 const glideTarget = new THREE.Vector3();
@@ -544,6 +557,7 @@ window.__NOEL_APP__ = {
   seekIntro,
   triggerStarBurst,
   triggerPulse,
+  spawnMeteor: (uvX = 0.25, uvY = 0.72) => aurora.spawnMeteor(uvX, uvY, time),
   toggleMinimal,
   toggleMusic,
 };

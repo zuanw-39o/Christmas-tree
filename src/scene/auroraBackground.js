@@ -14,10 +14,12 @@ const fragmentShader = /* glsl */ `
   uniform float uIntro;
   uniform float uGate;
   uniform float uAspect;
+  uniform float uYaw;
   uniform vec2 uSize;
   uniform vec3 uAuroraLower;
   uniform vec3 uAuroraMiddle;
   uniform vec3 uAuroraUpper;
+  uniform vec4 uUserMeteors[6];
   varying vec2 vUv;
 
   float hash(vec2 point) {
@@ -40,7 +42,7 @@ const fragmentShader = /* glsl */ `
   }
 
   vec3 stars(vec2 uv, float scale, float cutoff, float salt) {
-    vec2 p = uv * vec2(uAspect, 1.0) * scale;
+    vec2 p = vec2(uv.x + uYaw * 0.042, uv.y) * vec2(uAspect, 1.0) * scale;
     vec2 cell = floor(p);
     float seed = hash(cell + salt);
     vec2 center = vec2(hash(cell + salt + 4.6), hash(cell + salt + 11.7)) * 0.76 + 0.12;
@@ -83,21 +85,57 @@ const fragmentShader = /* glsl */ `
     return vec3(0.76, 0.88, 1.0) * (line * 0.55 + headGlow * 0.85) * fade * skyMask;
   }
 
+  vec3 userMeteors(vec2 uv, float time) {
+    vec3 acc = vec3(0.0);
+    float skyMask = smoothstep(0.10, 0.24, uv.y);
+    for (int i = 0; i < 6; i++) {
+      vec4 m = uUserMeteors[i];
+      float elapsed = time - m.z;
+      if (m.z < -1.0 || elapsed < 0.0 || elapsed > 1.05) continue;
+      float progress = elapsed / 1.05;
+      float side = m.w >= 0.0 ? 1.0 : -1.0;
+      float slopeVar = fract(abs(m.w) * 13.7);
+      vec2 dir = normalize(vec2(side * mix(0.78, 0.94, slopeVar), -mix(0.36, 0.56, slopeVar)));
+      float travel = 0.28;
+      vec2 origin = m.xy;
+      vec2 head = origin + dir * (progress * travel);
+      vec2 tail = origin + dir * max(0.0, (progress - 0.36) * travel);
+
+      vec2 p = vec2((uv.x - head.x) * uAspect, uv.y - head.y);
+      vec2 seg = vec2((tail.x - head.x) * uAspect, tail.y - head.y);
+      float segLen = max(0.0001, length(seg));
+      float t = clamp(dot(p, seg) / (segLen * segLen), 0.0, 1.0);
+      float dist = length(p - seg * t);
+
+      float thickness = mix(0.0024, 0.0005, t);
+      float line = exp(-dist * dist / (thickness * thickness));
+      float headGlow = exp(-dot(p, p) / 0.000024);
+      float fade = sin(progress * 3.1415926) * pow(1.0 - t, 1.8);
+
+      vec2 tapDelta = vec2((uv.x - origin.x) * uAspect, uv.y - origin.y);
+      float tapSpark = exp(-dot(tapDelta, tapDelta) / 0.00008) * exp(-elapsed * 8.5) * 0.72;
+      vec3 meteorColor = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.92, 0.76), 0.35);
+      acc += meteorColor * ((line * 0.65 + headGlow * 0.95) * fade + tapSpark) * skyMask;
+    }
+    return acc;
+  }
+
   vec3 curtain(vec2 uv, float drift, float offset, float height, float slope) {
     float x = uv.x;
-    float ripple = fbm(vec2(x * 3.8 + offset, drift));
+    float sx = x + uYaw * 0.085;
+    float ripple = fbm(vec2(sx * 3.8 + offset, drift));
     float arch = 0.042 * (1.0 - smoothstep(0.0, 0.46, abs(x - 0.50)));
     float foot = height + arch + slope * (x - 0.5) +
-      0.075 * sin(x * 7.6 + offset + drift) + 0.036 * sin(x * 14.8 - drift * 1.15 + offset) +
+      0.075 * sin(sx * 7.6 + offset + drift) + 0.036 * sin(sx * 14.8 - drift * 1.15 + offset) +
       0.10 * (ripple - 0.5);
     float y = uv.y - foot;
-    float shear = x - y * (0.21 + 0.32 * sin(x * 4.8 + offset));
+    float shear = sx - y * (0.21 + 0.32 * sin(sx * 4.8 + offset));
     float silk = fbm(vec2(shear * 29.0 + offset, y * 2.5 - drift * 0.8));
     float threads = noise(vec2(shear * 148.0 + offset - drift * 0.55, y * 2.8));
     float shimmer = 0.46 + 0.72 * silk + 0.20 * threads;
     float veil = exp(-max(y, 0.0) * (8.2 + (1.0 - silk) * 6.0)) * smoothstep(-0.06, 0.055, y);
     float hem = exp(-abs(y - 0.018) * 28.0) * 0.15;
-    float fold = 0.38 + 0.62 * fbm(vec2(x * 4.6 + offset, 9.4 + drift * 0.9));
+    float fold = 0.38 + 0.62 * fbm(vec2(sx * 4.6 + offset, 9.4 + drift * 0.9));
     vec3 lower = uAuroraLower;
     vec3 middle = uAuroraMiddle;
     vec3 upper = uAuroraUpper;
@@ -125,6 +163,7 @@ const fragmentShader = /* glsl */ `
             stars(uv, 31.0, 0.87, 43.2) * 0.29 +
             stars(uv, 103.0, 0.77, 23.1) * 0.065) * starFade * (0.13 + 0.87 * night);
     col += meteor(uv, uTime) * max(skyglow, uGate * 0.42);
+    col += userMeteors(uv, uTime);
 
     float drift = uTime * 0.068;
     vec3 aurora = curtain(uv, drift, 1.7, 0.58, -0.09) * 0.42;
@@ -135,15 +174,15 @@ const fragmentShader = /* glsl */ `
     float portrait = smoothstep(1.05, 0.55, uAspect);
     float portraitBoost = mix(1.0, 1.08, portrait);
     float skyBalance = 0.78 + 0.22 * smoothstep(0.08, 0.48, abs(uv.x - 0.50));
-    float mist = fbm(vec2(wide.x * 2.6 + 2.0, uv.y * 3.0 - drift * 0.22));
+    float mist = fbm(vec2((wide.x + uYaw * 0.11) * 2.6 + 2.0, uv.y * 3.0 - drift * 0.22));
     vec3 themeMist = mix(uAuroraMiddle, uAuroraLower, 0.45) * 0.14 * horizon * mist;
     col += (aurora * skyBalance * 1.06 * portraitBoost + themeMist) * skyglow;
 
-    float farRidge = 0.145 + 0.164 * terrain(wide.x + 0.9, 2.9) +
+    float farRidge = 0.145 + 0.164 * terrain(wide.x + uYaw * 0.14 + 0.9, 2.9) +
       0.047 * smoothstep(0.1, 0.9, abs(wide.x));
-    float nearRidge = 0.080 + 0.18 * terrain(wide.x + 1.7, 12.5) +
+    float nearRidge = 0.080 + 0.18 * terrain(wide.x + uYaw * 0.24 + 1.7, 12.5) +
       0.09 * smoothstep(0.18, 0.83, abs(wide.x));
-    float floorRidge = 0.054 + 0.13 * terrain(wide.x - 0.4, 20.9);
+    float floorRidge = 0.054 + 0.13 * terrain(wide.x + uYaw * 0.34 - 0.4, 20.9);
     float aa = 1.1 / uSize.y;
     float far = 1.0 - smoothstep(farRidge - aa, farRidge + aa, uv.y);
     float near = 1.0 - smoothstep(nearRidge - aa, nearRidge + aa, uv.y);
@@ -159,15 +198,20 @@ const fragmentShader = /* glsl */ `
 export function createAuroraBackground(theme = {}) {
   const scene = new THREE.Scene();
   const camera = new THREE.Camera();
+  const meteorSlots = Array.from({ length: 6 }, () => new THREE.Vector4(0.5, 0.7, -10, 1));
+  let nextMeteorSlot = 0;
+
   const uniforms = {
     uTime: { value: 0 },
     uIntro: { value: 0 },
     uGate: { value: 0 },
     uAspect: { value: 1 },
+    uYaw: { value: 0 },
     uSize: { value: new THREE.Vector2(1, 1) },
     uAuroraLower: { value: new THREE.Vector3(...(theme.auroraLower ?? [0.008, 0.238, 0.123])) },
     uAuroraMiddle: { value: new THREE.Vector3(...(theme.auroraMiddle ?? [0.013, 0.119, 0.162])) },
     uAuroraUpper: { value: new THREE.Vector3(...(theme.auroraUpper ?? [0.106, 0.055, 0.224])) },
+    uUserMeteors: { value: meteorSlots },
   };
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false,
@@ -184,10 +228,23 @@ export function createAuroraBackground(theme = {}) {
       uniforms.uAspect.value = width / height;
       uniforms.uSize.value.set(width * dpr, height * dpr);
     },
-    update(time, intro, gate = 0) {
+    spawnMeteor(uvX, uvY, time) {
+      const slot = meteorSlots[nextMeteorSlot];
+      nextMeteorSlot = (nextMeteorSlot + 1) % meteorSlots.length;
+      const sign = uvX > 0.5 ? -1 : 1;
+      const jitter = ((nextMeteorSlot * 0.37 + uvY * 1.13) % 0.85) + 0.1;
+      slot.set(
+        THREE.MathUtils.clamp(uvX, 0.04, 0.96),
+        THREE.MathUtils.clamp(uvY, 0.18, 0.95),
+        time,
+        sign * jitter,
+      );
+    },
+    update(time, intro, gate = 0, yaw = 0) {
       uniforms.uTime.value = time;
       uniforms.uIntro.value = intro;
       uniforms.uGate.value = gate;
+      uniforms.uYaw.value = yaw;
     },
     dispose() {
       geometry.dispose();

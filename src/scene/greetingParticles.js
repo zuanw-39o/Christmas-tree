@@ -1,11 +1,23 @@
 import { cue, INTRO_END } from '../introTimeline.js';
+import { CHRISTMAS_PATH, MERRY_PATH } from './greetingPaths.js';
 import { createRandom } from './treeData.js';
 
 const ART_WIDTH = 720;
 const WIDE_ART_HEIGHT = 208;
 const NARROW_ART_HEIGHT = 395;
-const scriptFace = "'Snell Roundhand', 'Segoe Script', 'Brush Script MT', 'Lucida Handwriting', cursive";
 const defaultPalette = ['#fff3cf', '#ffdca0', '#f8f2dd', '#a4ddd9'];
+
+function drawPathWord(context, pathObj, path2d, x, baselineY, scale, strokePx) {
+  context.save();
+  context.translate(x, baselineY - pathObj.baselineY * scale);
+  context.scale(scale, scale);
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+  context.lineWidth = strokePx / scale;
+  context.fill(path2d);
+  context.stroke(path2d);
+  context.restore();
+}
 
 function sampleGreeting(wide, artHeight, paletteLength) {
   const source = document.createElement('canvas');
@@ -14,29 +26,41 @@ function sampleGreeting(wide, artHeight, paletteLength) {
   const context = source.getContext('2d', { willReadFrequently: true });
   context.fillStyle = '#fff';
   context.strokeStyle = '#fff';
-  context.textAlign = 'center';
   context.lineCap = 'round';
+  context.lineJoin = 'round';
 
-  function writeText(text, size, x, y, maxWidth) {
-    context.font = `${size}px ${scriptFace}`;
-    const measured = context.measureText(text).width;
-    if (measured > maxWidth) context.font = `${Math.floor(size * maxWidth / measured)}px ${scriptFace}`;
-    context.lineJoin = 'round';
-    context.lineWidth = wide ? 1.4 : 2.0;
-    context.strokeText(text, x, y);
-    context.fillText(text, x, y);
-  }
+  const merry2d = new Path2D(MERRY_PATH.d);
+  const xmas2d = new Path2D(CHRISTMAS_PATH.d);
 
   if (wide) {
-    writeText('Merry Christmas', 112, ART_WIDTH / 2, 135, 680);
+    const scale = 1.42;
+    const gap = 38;
+    const totalW = (MERRY_PATH.width + CHRISTMAS_PATH.width) * scale + gap;
+    const startX = (ART_WIDTH - totalW) / 2;
+    const baselineY = 128;
+    drawPathWord(context, MERRY_PATH, merry2d, startX, baselineY, scale, 1.45);
+    drawPathWord(
+      context,
+      CHRISTMAS_PATH,
+      xmas2d,
+      startX + MERRY_PATH.width * scale + gap,
+      baselineY,
+      scale,
+      1.45,
+    );
   } else {
-    writeText('Merry', 145, 336, 145, 525);
-    writeText('Christmas', 138, 363, 291, 663);
-    context.lineWidth = 3.2;
+    const merryScale = 1.92;
+    const xmasScale = 2.02;
+    const merryX = (ART_WIDTH - MERRY_PATH.width * merryScale) / 2;
+    const xmasX = (ART_WIDTH - CHRISTMAS_PATH.width * xmasScale) / 2;
+    drawPathWord(context, MERRY_PATH, merry2d, merryX, 144, merryScale, 2.05);
+    drawPathWord(context, CHRISTMAS_PATH, xmas2d, xmasX, 276, xmasScale, 2.05);
+
+    context.lineWidth = 2.6;
     context.beginPath();
-    context.moveTo(159, 338);
-    context.bezierCurveTo(278, 344, 468, 320, 549, 333);
-    context.bezierCurveTo(605, 343, 552, 365, 498, 358);
+    context.moveTo(154, 336);
+    context.bezierCurveTo(276, 342, 468, 318, 550, 331);
+    context.bezierCurveTo(606, 341, 554, 362, 500, 355);
     context.stroke();
   }
 
@@ -53,9 +77,9 @@ function sampleGreeting(wide, artHeight, paletteLength) {
       const bright = random();
       particles.push({
         x, y, alpha, phase: random() * Math.PI * 2,
-        size: (wide ? 0.45 : 0.62) + bright * (wide ? 0.78 : 0.92),
+        size: (wide ? 0.44 : 0.56) + bright * (wide ? 0.72 : 0.84),
         tint: Math.floor(random() ** 1.24 * paletteLength),
-        spark: bright > (wide ? 0.981 : 0.972),
+        spark: bright > (wide ? 0.980 : 0.972),
         order: (x + random() * 11 + 0.046 * y) / (ART_WIDTH + 25),
       });
     }
@@ -101,10 +125,10 @@ export function createGreeting(canvas, theme = {}) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const artWidth = wide ? Math.min(w * 0.285, 447) : Math.min(w * 0.76, h * 0.40, 356);
+      const artWidth = wide ? Math.min(w * 0.275, 430) : Math.min(w * 0.68, h * 0.34, 308);
       scale = artWidth / ART_WIDTH;
       left = wide ? w - artWidth - Math.max(18, Math.min(w * 0.035, 64)) : (w - artWidth) / 2;
-      top = h * (wide ? 0.48 : 0.835) - artHeight * scale * 0.50;
+      top = h * (wide ? 0.48 : 0.822) - artHeight * scale * 0.50;
       lastTime = -1;
     },
     render(time, intro, immediate = false) {
@@ -118,7 +142,7 @@ export function createGreeting(canvas, theme = {}) {
       if (intro <= cue.greeting) return;
 
       const progress = (intro - cue.greeting) / (INTRO_END - cue.greeting);
-      const dotScale = Math.min(1.28, Math.max(0.68, scale * 2.30));
+      const dotScale = Math.min(1.24, Math.max(0.66, scale * 2.25));
       for (const particle of particles) {
         const age = progress - particle.order;
         if (age < 0) break;
@@ -128,12 +152,12 @@ export function createGreeting(canvas, theme = {}) {
         const x = left + (particle.x + Math.cos(particle.phase) * ink * 7) * scale;
         const y = top + (particle.y + Math.sin(particle.phase) * ink * 9) * scale;
         const dot = particle.size * dotScale * (1 + ink * 0.45);
-        context.globalAlpha = Math.min(1, particle.alpha * reveal * (0.40 + twinkle * 0.48 + ink * 0.48));
+        context.globalAlpha = Math.min(1, particle.alpha * reveal * (0.42 + twinkle * 0.48 + ink * 0.46));
         context.fillStyle = palette[particle.tint];
         context.fillRect(x - dot / 2, y - dot / 2, dot, dot);
         if (particle.spark || ink > 0.48) {
-          const glow = (5.5 + 5.0 * twinkle + 7.5 * ink) * dotScale;
-          context.globalAlpha = reveal * (0.16 + 0.36 * twinkle + ink * 0.26);
+          const glow = (5.0 + 4.8 * twinkle + 7.2 * ink) * dotScale;
+          context.globalAlpha = reveal * (0.16 + 0.34 * twinkle + ink * 0.26);
           context.drawImage(sprite, x - glow / 2, y - glow / 2, glow, glow);
         }
       }

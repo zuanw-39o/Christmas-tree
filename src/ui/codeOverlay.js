@@ -41,6 +41,7 @@ export function createCodeOverlay(
     recipient = '',
     gateHeadline = '雪落成冬，树亮成星，愿你平安顺遂',
     gateButtonText = '点亮',
+    burstWish = '星河漫漫，愿你岁岁常欢愉',
     showGate = true,
     theme = {},
   },
@@ -49,6 +50,24 @@ export function createCodeOverlay(
   if (theme.gateGlow) container.style.setProperty('--gate-glow', theme.gateGlow);
   if (theme.gateBg) container.style.setProperty('--gate-bg', theme.gateBg);
 
+function renderClauses(node, text) {
+  node.textContent = '';
+  const parts = String(text ?? '').split(/(?<=[，。、；！？])/);
+  if (parts.length <= 1) {
+    node.textContent = text;
+    return;
+  }
+  for (const part of parts) {
+    if (!part) continue;
+    const span = document.createElement('span');
+    span.className = 'phrase-clause';
+    span.textContent = part;
+    node.append(span);
+  }
+}
+
+  const coarsePointer = typeof window !== 'undefined' &&
+    (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768);
   const overlay = document.createElement('div');
   overlay.className = 'noel-ui';
   overlay.innerHTML = `
@@ -60,12 +79,32 @@ export function createCodeOverlay(
       <ol class="code-lines"></ol>
     </section>
     <div class="noel-controls" role="group" aria-label="场景控制">
-      <button type="button" class="music-toggle" aria-pressed="false">开启音乐</button>
-      <button type="button" class="minimal-toggle" aria-pressed="false">极简视野</button>
+      <button type="button" class="icon-btn music-toggle" aria-label="背景音乐" aria-pressed="false" title="开启音乐">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l10-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="16" cy="16" r="3" />
+          <path class="music-slash" d="M4 4l16 16" />
+        </svg>
+      </button>
+      <button type="button" class="icon-btn minimal-toggle" aria-label="代码视角" aria-pressed="false" title="查看 noel.js 代码">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="8 7 3 12 8 17" />
+          <polyline points="16 7 21 12 16 17" />
+          <line x1="13.5" y1="5.5" x2="10.5" y2="18.5" />
+        </svg>
+      </button>
     </div>
-    <svg class="star-guide" viewBox="0 0 98 61" aria-hidden="true">
-      <path d="M94 7 C72 0 59 33 33 39 Q18 43 5 37 M16 30 Q10 34 4 37 Q9 41 14 47" />
-    </svg>
+    <div class="star-guide" aria-hidden="true">
+      <svg class="star-guide-arrow" viewBox="0 0 98 61">
+        <path d="M94 7 C72 0 59 33 33 39 Q18 43 5 37 M16 30 Q10 34 4 37 Q9 41 14 47" />
+      </svg>
+      <span class="star-guide-tip">点一点</span>
+    </div>
+    <p class="burst-wish" aria-live="polite" aria-hidden="true"></p>
+    <p class="interaction-hint" aria-hidden="true">${
+      coarsePointer ? '轻点树顶星星 · 指尖可旋转缩放' : '轻点树顶星星 · 拖拽旋转 · 滚轮缩放'
+    }</p>
     <section class="intro-gate" aria-label="开启圣诞树">
       <p class="gate-recipient" aria-hidden="true"></p>
       <p class="gate-title"></p>
@@ -74,6 +113,7 @@ export function createCodeOverlay(
     </section>
     <footer class="noel-signature" aria-label="署名"></footer>
   `;
+
   const panel = overlay.querySelector('.code-panel');
   const list = overlay.querySelector('.code-lines');
   const lines = source.map((line, index) => {
@@ -90,23 +130,31 @@ export function createCodeOverlay(
     list.append(row);
     return row;
   });
+
   const musicButton = overlay.querySelector('.music-toggle');
   musicButton.addEventListener('click', toggleMusic);
   const minimalButton = overlay.querySelector('.minimal-toggle');
   minimalButton.addEventListener('click', toggleMinimal);
+
   const guide = overlay.querySelector('.star-guide');
+  const wishNode = overlay.querySelector('.burst-wish');
+  const hintNode = overlay.querySelector('.interaction-hint');
   const gate = overlay.querySelector('.intro-gate');
   const gateRecipient = overlay.querySelector('.gate-recipient');
   const gateTitle = overlay.querySelector('.gate-title');
   const gateButton = overlay.querySelector('.gate-button');
+
   if (recipient) {
     gateRecipient.textContent = `To ${recipient}`;
     gateRecipient.removeAttribute('aria-hidden');
     gateRecipient.classList.add('is-visible');
   }
-  gateTitle.textContent = gateHeadline;
+  renderClauses(gateTitle, gateHeadline);
   gateButton.textContent = gateButtonText;
   gateButton.addEventListener('click', () => onLaunch?.());
+
+  renderClauses(wishNode, burstWish);
+
   const signatureNode = overlay.querySelector('.noel-signature');
   if (signature) {
     signatureNode.textContent = signature;
@@ -154,18 +202,26 @@ export function createCodeOverlay(
     setMinimal(active) {
       container.classList.toggle('is-minimal', active);
       panel.setAttribute('aria-hidden', String(active));
-      minimalButton.textContent = active ? '退出极简' : '极简视野';
-      minimalButton.setAttribute('aria-pressed', String(active));
+      minimalButton.setAttribute('aria-pressed', String(!active));
+      minimalButton.title = active ? '查看 noel.js 代码' : '收起代码';
     },
     setMusic(playing) {
-      musicButton.textContent = playing ? '关闭音乐' : '开启音乐';
       musicButton.setAttribute('aria-pressed', String(playing));
+      musicButton.title = playing ? '关闭音乐' : '开启音乐';
     },
     setStar(position) {
       guide.classList.toggle('is-visible', position.visible);
       if (position.visible) {
-        guide.style.transform = `translate(${position.x + 12}px, ${position.y - 37}px)`;
+        guide.style.transform = `translate(${position.x + 12}px, ${position.y - 36}px)`;
       }
+    },
+    setBurstWish(visible) {
+      const show = Boolean(visible && burstWish);
+      wishNode.classList.toggle('is-visible', show);
+      wishNode.setAttribute('aria-hidden', String(!show));
+    },
+    setInteractionHint(visible) {
+      hintNode.classList.toggle('is-visible', Boolean(visible));
     },
     setHover(target, width, height) {
       feedback.classList.toggle('is-visible', Boolean(target));

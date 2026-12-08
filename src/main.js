@@ -9,6 +9,7 @@ import { resolveConfig } from './config.js';
 import { cue, INTRO_END, PULSE_INTERVAL, visibleLineCount } from './introTimeline.js';
 import { createAuroraBackground } from './scene/auroraBackground.js';
 import { createGreeting } from './scene/greetingParticles.js';
+import { createSnowSystem } from './scene/snowSystem.js';
 import { STAR_Y } from './scene/treeData.js';
 import { createTreeSystem } from './scene/treeSystem.js';
 import { createCodeOverlay } from './ui/codeOverlay.js';
@@ -44,6 +45,7 @@ controls.maxPolarAngle = Math.PI * 0.57;
 
 const aurora = createAuroraBackground(config.theme);
 const tree = createTreeSystem(scene, config.theme);
+const snow = createSnowSystem(scene, config.theme);
 const greeting = createGreeting(greetingCanvas, config.theme);
 const audio = createChristmasAudio();
 const overlay = createCodeOverlay(app, {
@@ -54,6 +56,7 @@ const overlay = createCodeOverlay(app, {
   recipient: config.recipient,
   gateHeadline: config.gateHeadline,
   gateButtonText: config.gateButtonText,
+  burstWish: config.burstWish,
   showGate: config.showGate,
   theme: config.theme,
 });
@@ -104,6 +107,17 @@ let nextPulse = Infinity;
 let minimalMode = config.minimalOnLoad;
 let starScreenPos = { x: 0, y: 0, visible: false };
 let autoplayPending = false;
+let starDiscovered = false;
+let userInteracted = false;
+
+const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+function syncMotionPreference() {
+  const reduced = Boolean(motionQuery?.matches);
+  snow.setReducedMotion(reduced);
+  controls.autoRotateSpeed = reduced ? 0.06 : 0.28;
+}
+syncMotionPreference();
+motionQuery?.addEventListener?.('change', syncMotionPreference);
 
 overlay.setMinimal(minimalMode);
 overlay.setWaiting(!launched);
@@ -133,6 +147,13 @@ function hits(clientX, clientY, collider) {
   return raycaster.intersectObject(collider, false).length > 0;
 }
 
+function isStarHit(clientX, clientY, touch = false) {
+  if (hits(clientX, clientY, tree.starCollider)) return true;
+  if (!starScreenPos.visible) return false;
+  const radius = touch ? 38 : 26;
+  return Math.hypot(clientX - starScreenPos.x, clientY - starScreenPos.y) <= radius;
+}
+
 function updateHover(force = false) {
   if (!bounds) return;
   if (!launched || !cameraGlideDone) {
@@ -147,7 +168,7 @@ function updateHover(force = false) {
 
   const idle = tree.burst.state === 'idle';
   const starHit = Boolean(pointer && !interacting && starScreenPos.visible &&
-    hits(pointer.x, pointer.y, tree.starCollider));
+    isStarHit(pointer.x, pointer.y, false));
   canvas.style.cursor = starHit ? 'pointer' : activePointers.size ? 'grabbing' : '';
 
   let target = null;
@@ -178,16 +199,23 @@ function render(immediate = false) {
   if (!bounds) return;
   camera.updateMatrixWorld();
   tree.update(time, introTime, camera, gateBlend);
+  snow.update(time, introTime, gateBlend);
   aurora.update(time, introTime, gateBlend);
   greeting.render(time, introTime, immediate);
-  app.classList.toggle('is-bursting', tree.burst.state !== 'idle');
+
+  const bursting = tree.burst.state !== 'idle';
+  app.classList.toggle('is-bursting', bursting);
   starScreenPos = project(star);
-  starScreenPos.visible &&= launched && tree.ready(introTime);
+  const starReady = launched && tree.ready(introTime);
+  starScreenPos.visible &&= starReady;
+
   overlay.setStar({
     x: starScreenPos.x - bounds.left,
     y: starScreenPos.y - bounds.top,
-    visible: starScreenPos.visible,
+    visible: starScreenPos.visible && (!starDiscovered || !minimalMode),
   });
+  overlay.setBurstWish(bursting && tree.burst.progress >= 0.14 && tree.burst.progress <= 0.80);
+  overlay.setInteractionHint(launched && introTime >= INTRO_END && !userInteracted && !bursting);
   overlay.setIntro(introTime, immediate);
   updateHover(immediate);
   composer.render();
@@ -240,6 +268,7 @@ function resize() {
   composer.setSize(width, height);
   aurora.resize(width, height, renderDpr);
   tree.resize(renderDpr, aspect);
+  snow.resize(renderDpr, aspect);
   greeting.resize(width, height, uiDpr, wide);
   render(true);
 }
@@ -299,7 +328,8 @@ function launchExperience() {
   launchAt = time;
   cameraGlideDone = false;
   introSeeking = false;
-  introTime = 0.85;
+  introTime = 0.75;
+  tree.startLaunchWave(time);
   overlay.setWaiting(false);
   if (config.autoplayMusic) {
     void initAutoplayMusic();
@@ -330,6 +360,8 @@ function seekIntro(seconds) {
 
 function startBurst() {
   if (!launched || !tree.startBurst(time, introTime)) return false;
+  starDiscovered = true;
+  userInteracted = true;
   render(true);
   return true;
 }
@@ -358,6 +390,7 @@ function movedTooFar(event) {
 
 canvas.addEventListener('wheel', () => {
   if (!launched) return;
+  userInteracted = true;
   zoomingUntil = time + 0.25;
   overlay.setHover(null, bounds?.width || 1, bounds?.height || 1);
 }, { passive: true });
@@ -367,7 +400,7 @@ canvas.addEventListener('pointerdown', (event) => {
   activePointers.add(event.pointerId);
   rememberPointer(event);
   if (activePointers.size === 1 && event.button === 0 && event.isPrimary) {
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' };
   } else {
     press = null;
   }
@@ -376,7 +409,10 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 window.addEventListener('pointermove', (event) => {
-  if (press?.id === event.pointerId && movedTooFar(event)) press = null;
+  if (press?.id === event.pointerId && movedTooFar(event)) {
+    press = null;
+    userInteracted = true;
+  }
 });
 canvas.addEventListener('pointermove', (event) => {
   rememberPointer(event);
@@ -392,8 +428,9 @@ function endPointer(event) {
   rotateAfter = time + 0.8;
   if (press?.id === event.pointerId) {
     lastClick = event.type === 'pointerup' && !movedTooFar(event);
+    const wasTouch = press.touch;
     press = null;
-    if (lastClick && tree.ready(introTime) && hits(event.clientX, event.clientY, tree.starCollider)) {
+    if (lastClick && tree.ready(introTime) && isStarHit(event.clientX, event.clientY, wasTouch)) {
       startBurst();
     }
   }
@@ -428,7 +465,7 @@ function animate(timestamp) {
   } else {
     const sinceLaunch = Math.max(0, time - launchAt);
     if (!introSeeking && introTime < INTRO_END) {
-      introTime = Math.min(0.85 + sinceLaunch, INTRO_END);
+      introTime = Math.min(0.75 + sinceLaunch, INTRO_END);
       if (introTime === INTRO_END) nextPulse = time + PULSE_INTERVAL;
     }
     if (!cameraGlideDone) {
@@ -485,9 +522,12 @@ window.__NOEL_APP__ = {
       minimalMode,
       musicPlaying: audio.playing,
       autoplayPending,
+      starDiscovered,
+      userInteracted,
       themeName: config.themeName,
       signature: config.signature,
       gateHeadline: config.gateHeadline,
+      burstWish: config.burstWish,
       particleCount: tree.particleCount,
       visibleCodeLines: visibleLineCount(introTime),
       starScreenPos: { ...starScreenPos },

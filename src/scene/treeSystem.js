@@ -8,6 +8,7 @@ const vertexShader = /* glsl */ `
   uniform float uIntro;
   uniform float uTime;
   uniform float uGate;
+  uniform float uLaunchWave;
   uniform float uDpr;
   uniform float uBurstTime;
   uniform float uPulse;
@@ -18,6 +19,7 @@ const vertexShader = /* glsl */ `
   varying float vAlpha;
   varying float vMorph;
   varying float vShape;
+  varying float vStarGlint;
   varying vec2 vDirection;
 
   const float TAU = 6.2831853;
@@ -35,8 +37,8 @@ const vertexShader = /* glsl */ `
   }
 
   vec3 windPosition(float seed, float order) {
-    float flow = fract(seed + (uIntro - ${cue.wind.toFixed(2)}) * (0.097 + 0.05 * order));
-    float a = flow * 16.7 - uIntro * 1.65 + sin(seed * 78.0) * 0.46;
+    float flow = fract(seed + (uIntro - ${cue.wind.toFixed(2)}) * (0.115 + 0.055 * order));
+    float a = flow * 16.7 - uIntro * 1.75 + sin(seed * 78.0) * 0.46;
     float radius = mix(2.92, 0.66, flow) + sin(seed * 155.0) * 0.31;
     float y = -3.86 + 7.0 * flow + 0.20 * sin(seed * 89.0);
     return vec3(cos(a) * radius + 0.75 * sin(flow * TAU - 0.65),
@@ -81,13 +83,14 @@ const vertexShader = /* glsl */ `
     vec3 tint = aColor;
     vMorph = 0.0;
     vShape = seed;
+    vStarGlint = 0.0;
     vDirection = vec2(1.0, 0.0);
 
     if (kind < 0.5) {
-      float wind = smoothstep(${cue.wind.toFixed(2)}, 3.4, uIntro) * step(seed, 0.62);
-      float tree = reveal(${cue.silver.toFixed(2)}, 1.88, order, 0.75);
+      float wind = smoothstep(${cue.wind.toFixed(2)}, ${(cue.silver - 0.8).toFixed(2)}, uIntro) * step(seed, 0.64);
+      float tree = reveal(${cue.silver.toFixed(2)}, 1.78, order, 0.72);
       if (tree < 0.9999) {
-        float flow = fract(seed + (uIntro - ${cue.wind.toFixed(2)}) * (0.097 + 0.05 * order));
+        float flow = fract(seed + (uIntro - ${cue.wind.toFixed(2)}) * (0.115 + 0.055 * order));
         wind *= smoothstep(0.0, 0.14, flow) * (1.0 - smoothstep(0.87, 1.0, flow));
         vec3 drifting = windPosition(seed, order);
         float spiral = tree * (1.0 - tree);
@@ -96,7 +99,7 @@ const vertexShader = /* glsl */ `
         tint = mix(tint * vec3(0.89, 1.0, 1.18), tint, tree);
       }
       float windWeight = wind * (1.0 - tree);
-      intensity = (0.60 * windWeight + 0.74 * tree) * flicker;
+      intensity = (0.62 * windWeight + 0.76 * tree) * flicker;
       size *= 1.0 + 0.15 * windWeight;
       if (uGate > 0.001) {
         vec3 discPos = gateDiscPosition(seed, order, kind);
@@ -108,7 +111,9 @@ const vertexShader = /* glsl */ `
         size = mix(size, mix(0.85, 2.05, fract(seed * 53.1)), uGate);
       }
     } else if (kind < 1.5) {
-      intensity = reveal(${cue.gold.toFixed(2)}, 1.15, order, 0.34) * (0.60 + 0.15 * flicker) * 1.30;
+      float ribbonFlow = 0.76 + 0.44 * pow(0.5 + 0.5 * sin(order * 24.0 - uTime * 2.1), 2.4);
+      intensity = reveal(${cue.gold.toFixed(2)}, 1.12, order, 0.34) * (0.66 + 0.16 * flicker) * 1.32 * ribbonFlow;
+      size *= 1.0 + 0.16 * (ribbonFlow - 0.76);
       point.xz *= 1.0 + 0.007 * sin(uTime * 1.2 + order * 37.0);
       if (uGate > 0.001) {
         vec3 discPos = gateDiscPosition(seed, order, kind);
@@ -117,31 +122,49 @@ const vertexShader = /* glsl */ `
         size = mix(size, mix(1.05, 2.25, fract(seed * 41.9)), uGate);
       }
     } else if (kind < 2.5) {
-      intensity = reveal(${cue.blue.toFixed(2)}, 0.53, order, 0.35) *
-        (0.51 + 0.42 * pow(0.5 + 0.5 * sin(uTime * 2.2 + 22.0 * order), 2.0));
+      float pulse = 0.52 + 0.48 * pow(0.5 + 0.5 * sin(uTime * 2.2 + 22.0 * order), 2.0);
+      intensity = reveal(${cue.blue.toFixed(2)}, 0.52, order, 0.35) * pulse;
+      if (size > 3.2) {
+        vStarGlint = 0.48 + 0.42 * pulse;
+      }
     } else if (kind < 3.5) {
-      intensity = reveal(${cue.ruby.toFixed(2)}, 0.55, order, 0.40) * (0.65 + 0.20 * flicker) * 1.28;
+      intensity = reveal(${cue.ruby.toFixed(2)}, 0.54, order, 0.40) * (0.66 + 0.20 * flicker) * 1.28;
     } else if (kind < 4.5) {
-      intensity = reveal(${cue.copper.toFixed(2)}, 0.5, order, 0.38) * 0.70 * flicker;
+      intensity = reveal(${cue.copper.toFixed(2)}, 0.48, order, 0.38) * 0.74 * flicker;
     } else if (kind < 5.5) {
-      float star = reveal(${cue.star.toFixed(2)} + 0.15, 0.62, order, 0.55);
+      float star = reveal(${cue.star.toFixed(2)} + 0.15, 0.60, order, 0.55);
       point.xz = rotate2(-uStarYaw) * point.xz;
       point.y = STAR_Y + (point.y - STAR_Y) * (0.58 + star * 0.42);
-      intensity = star * (0.42 + 0.15 * flicker);
+      intensity = star * (0.44 + 0.16 * flicker);
       if (uGate > 0.001) {
         vec3 seedStar = vec3(point.x * 0.44, -0.35 + (point.y - STAR_Y) * 0.44 + 0.06 * sin(uTime * 1.6), point.z * 0.44);
         point = mix(point, seedStar, uGate);
-        intensity = mix(intensity, (0.50 + 0.16 * sin(uTime * 2.2 + seed * 12.0)) * flicker, uGate);
+        intensity = mix(intensity, (0.52 + 0.18 * sin(uTime * 2.2 + seed * 12.0)) * flicker, uGate);
         size = mix(size, mix(1.05, 1.95, seed), uGate);
       }
     } else if (kind < 6.5) {
-      float ring = clamp((uIntro - ${cue.star.toFixed(2)} - 0.28 * order) / 1.77, 0.0, 1.0);
-      float radius = 0.22 + 2.34 * (1.0 - pow(1.0 - ring, 2.0));
-      point.xz *= radius;
-      point.y += STAR_Y - 0.16 + ring * 0.24;
-      intensity = smoothstep(0.0, 0.11, ring) * pow(1.0 - ring, 1.37) * 0.80 * flicker;
+      float introRing = clamp((uIntro - ${cue.star.toFixed(2)} - 0.28 * order) / 1.72, 0.0, 1.0);
+      float introRadius = 0.22 + 2.34 * (1.0 - pow(1.0 - introRing, 2.0));
+      float introIntensity = smoothstep(0.0, 0.11, introRing) * pow(1.0 - introRing, 1.37) * 0.80 * flicker;
+      vec3 introPt = vec3(point.x * introRadius, point.y + STAR_Y - 0.16 + introRing * 0.24, point.z * introRadius);
+
+      float launchRing = uLaunchWave >= 0.0 ? clamp((uLaunchWave - 0.12 * order) / 1.25, 0.0, 1.0) : 0.0;
+      float launchRadius = 0.25 + 5.6 * (1.0 - pow(1.0 - launchRing, 2.4));
+      float launchIntensity = uLaunchWave >= 0.0
+        ? smoothstep(0.0, 0.08, launchRing) * pow(1.0 - launchRing, 1.55) * 0.92 * flicker
+        : 0.0;
+      vec3 launchPt = vec3(point.x * launchRadius, point.y - 0.35 + launchRing * 0.45, point.z * launchRadius);
+
+      if (launchIntensity > introIntensity) {
+        point = launchPt;
+        intensity = launchIntensity;
+        size *= 1.15;
+      } else {
+        point = introPt;
+        intensity = introIntensity;
+      }
     } else {
-      intensity = reveal(${cue.silver.toFixed(2)}, 0.60, order, 1.1) * 0.68 * flicker;
+      intensity = reveal(${cue.silver.toFixed(2)} + 0.15, 0.80, order, 1.05) * 0.72 * flicker;
     }
 
     if (uPulse > -4.0 && kind < 5.5) {
@@ -187,7 +210,7 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     float portraitLift = mix(1.0, 1.06, smoothstep(1.0, 0.5, uViewportAspect));
     float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.55, 1.45) * portraitLift;
-    float maxPoint = uTrail > 0.5 ? 20.0 * uDpr : 8.5 * uDpr;
+    float maxPoint = uTrail > 0.5 ? 20.0 * uDpr : 8.8 * uDpr;
     gl_PointSize = min(size * uDpr * perspectiveScale, maxPoint);
   }
 `;
@@ -198,6 +221,7 @@ const fragmentShader = /* glsl */ `
   varying float vAlpha;
   varying float vMorph;
   varying float vShape;
+  varying float vStarGlint;
   varying vec2 vDirection;
 
   void main() {
@@ -217,7 +241,8 @@ const fragmentShader = /* glsl */ `
       float treeWidth = mix(0.68, 0.06, fract((p.y + 0.86) * 1.75));
       float fir = (1.0 - smoothstep(treeWidth - 0.10, treeWidth + 0.05, abs(p.x))) *
         smoothstep(-0.88, -0.68, p.y) * (1.0 - smoothstep(0.60, 0.84, p.y));
-      alpha = mix(core, mix(ray, fir, step(0.88, vShape)) * 0.85 + core * 0.33, vMorph);
+      float crystal = core + ray * 0.42 * vStarGlint;
+      alpha = mix(crystal, mix(ray, fir, step(0.88, vShape)) * 0.85 + core * 0.33, vMorph);
     }
     gl_FragColor = vec4(vColor, alpha * vAlpha);
   }
@@ -234,6 +259,7 @@ export function createTreeSystem(scene, theme) {
     uIntro: { value: 0 },
     uTime: { value: 0 },
     uGate: { value: 0 },
+    uLaunchWave: { value: -1 },
     uDpr: { value: 1 },
     uBurstTime: { value: -1 },
     uPulse: { value: -5 },
@@ -259,7 +285,7 @@ export function createTreeSystem(scene, theme) {
   scene.add(trails, points);
 
   const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
-  const starCollider = new THREE.Mesh(new THREE.SphereGeometry(0.55, 16, 12), hitMaterial);
+  const starCollider = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), hitMaterial);
   const canopyCollider = new THREE.Mesh(new THREE.ConeGeometry(2.85, 5.65, 24), hitMaterial);
   starCollider.position.y = STAR_Y;
   canopyCollider.position.y = -0.18;
@@ -275,6 +301,7 @@ export function createTreeSystem(scene, theme) {
   }));
   let burstStart = -1;
   let pulseStart = -1;
+  let launchWaveStart = -1;
   let burst = burstFrame(-1);
 
   return {
@@ -286,6 +313,9 @@ export function createTreeSystem(scene, theme) {
     decorationVisible(anchor, intro) {
       const start = anchor.kind === particleKind.blue ? cue.blue : cue.ruby;
       return intro > start + 0.55 * anchor.order + 0.18;
+    },
+    startLaunchWave(time) {
+      launchWaveStart = time;
     },
     startBurst(time, intro) {
       if (intro < STAR_READY || burst.state !== 'idle') return false;
@@ -299,6 +329,7 @@ export function createTreeSystem(scene, theme) {
     resetEffects() {
       burstStart = -1;
       pulseStart = -1;
+      launchWaveStart = -1;
       burst = burstFrame(-1);
     },
     get burst() {
@@ -314,6 +345,9 @@ export function createTreeSystem(scene, theme) {
       if (burst.state === 'idle') burstStart = -1;
       trails.visible = burst.state !== 'idle';
       uniforms.uBurstTime.value = trails.visible ? elapsed : -1;
+      const waveElapsed = launchWaveStart < 0 ? -1 : time - launchWaveStart;
+      if (waveElapsed > 1.6) launchWaveStart = -1;
+      uniforms.uLaunchWave.value = launchWaveStart < 0 ? -1 : waveElapsed;
       uniforms.uIntro.value = intro;
       uniforms.uTime.value = time;
       uniforms.uGate.value = gate;

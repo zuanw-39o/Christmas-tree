@@ -55,6 +55,34 @@ const fragmentShader = /* glsl */ `
     return tint * (core + flare * 0.34) * brightness;
   }
 
+  vec3 meteor(vec2 uv, float time) {
+    float cycle = floor(time / 11.5);
+    float local = fract(time / 11.5);
+    if (local > 0.12) return vec3(0.0);
+    float progress = local / 0.12;
+    float s1 = hash(vec2(cycle, 13.7));
+    float s2 = hash(vec2(cycle, 47.3));
+    float side = s1 > 0.5 ? 1.0 : -1.0;
+    vec2 origin = vec2(mix(0.18, 0.82, s1), mix(0.66, 0.90, s2));
+    vec2 dir = normalize(vec2(side * 0.88, -0.46));
+    float travel = 0.24;
+    vec2 head = origin + dir * (progress * travel);
+    vec2 tail = origin + dir * max(0.0, (progress - 0.34) * travel);
+
+    vec2 p = vec2((uv.x - head.x) * uAspect, uv.y - head.y);
+    vec2 seg = vec2((tail.x - head.x) * uAspect, tail.y - head.y);
+    float segLen = max(0.0001, length(seg));
+    float t = clamp(dot(p, seg) / (segLen * segLen), 0.0, 1.0);
+    float dist = length(p - seg * t);
+
+    float thickness = mix(0.0022, 0.0005, t);
+    float line = exp(-dist * dist / (thickness * thickness));
+    float headGlow = exp(-dot(p, p) / 0.000018);
+    float fade = sin(progress * 3.1415926) * pow(1.0 - t, 1.9);
+    float skyMask = smoothstep(0.36, 0.58, uv.y);
+    return vec3(0.76, 0.88, 1.0) * (line * 0.55 + headGlow * 0.85) * fade * skyMask;
+  }
+
   vec3 curtain(vec2 uv, float drift, float offset, float height, float slope) {
     float x = uv.x;
     float ripple = fbm(vec2(x * 4.2 + offset, drift));
@@ -90,11 +118,12 @@ const fragmentShader = /* glsl */ `
     float horizon = exp(-(distanceToHorizon * distanceToHorizon));
     vec3 col = vec3(0.00060, 0.00122, 0.00304) + vec3(0.0025, 0.0060, 0.014) * horizon * 0.66;
     float night = max(smoothstep(0.0, 1.05, uIntro), uGate * 0.86);
-    float skyglow = max(smoothstep(${cue.aurora.toFixed(2)}, 14.8, uIntro), uGate * 0.28);
+    float skyglow = max(smoothstep(${cue.aurora.toFixed(2)}, ${(cue.aurora + 2.3).toFixed(2)}, uIntro), uGate * 0.28);
     float starFade = smoothstep(0.14, 0.46, uv.y);
     col += (stars(uv, 63.0, 0.80, 12.5) * 0.21 +
             stars(uv, 31.0, 0.87, 43.2) * 0.29 +
             stars(uv, 103.0, 0.77, 23.1) * 0.065) * starFade * (0.13 + 0.87 * night);
+    col += meteor(uv, uTime) * max(skyglow, uGate * 0.42);
 
     float drift = uTime * 0.068;
     vec3 aurora = curtain(uv, drift, 1.7, 0.52, -0.18) * 0.43;

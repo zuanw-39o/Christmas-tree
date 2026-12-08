@@ -16,6 +16,8 @@ import { createCodeOverlay } from './ui/codeOverlay.js';
 import './style.css';
 
 const config = resolveConfig();
+const titleTarget = config.recipient ? `To ${config.recipient}` : 'Merry Christmas';
+document.title = config.signature ? `${titleTarget} · ${config.signature}` : titleTarget;
 const app = document.querySelector('#app');
 const renderer = new THREE.WebGLRenderer({
   antialias: false,
@@ -47,7 +49,6 @@ const aurora = createAuroraBackground(config.theme);
 const tree = createTreeSystem(scene, config.theme);
 const snow = createSnowSystem(scene, config.theme);
 const greeting = createGreeting(greetingCanvas, config.theme);
-const audio = createChristmasAudio();
 const overlay = createCodeOverlay(app, {
   toggleMusic,
   toggleMinimal,
@@ -59,6 +60,9 @@ const overlay = createCodeOverlay(app, {
   burstWish: config.burstWish,
   showGate: config.showGate,
   theme: config.theme,
+});
+const audio = createChristmasAudio({
+  onStateChange: (playing) => overlay.setMusic(playing),
 });
 
 const composer = new EffectComposer(renderer);
@@ -230,6 +234,8 @@ function render(immediate = false) {
   overlay.setStar({
     x: starScreenPos.x - bounds.left,
     y: starScreenPos.y - bounds.top,
+    width: bounds.width,
+    height: bounds.height,
     visible: starScreenPos.visible && (!starDiscovered || !minimalMode),
   });
   overlay.setBurstWish(bursting && tree.burst.progress >= 0.14 && tree.burst.progress <= 0.80);

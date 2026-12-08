@@ -47,7 +47,10 @@ body {
   pointer-events: none;
 }
 
-.greeting-particles { z-index: 1; }
+.greeting-particles {
+  z-index: 1;
+  transition: opacity 280ms ease;
+}
 .hover-feedback { z-index: 2; }
 .noel-ui { z-index: 3; }
 
@@ -258,9 +261,10 @@ body {
 .hover-feedback.is-visible { opacity: 1; }
 .is-minimal .code-panel { opacity: 0; transform: translateY(-5px); }
 .is-minimal .hover-feedback { opacity: 0; }
+.is-bursting .greeting-particles,
 .is-bursting .star-guide,
 .is-bursting .hover-feedback,
-.is-bursting .interaction-hint { opacity: 0; transition: opacity 180ms ease; }
+.is-bursting .interaction-hint { opacity: 0; transition: opacity 220ms ease; }
 
 .hover-leader {
   fill: none;

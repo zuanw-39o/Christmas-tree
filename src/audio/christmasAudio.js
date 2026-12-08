@@ -3,12 +3,28 @@ import trackUrl from '../assets/christmas-eve.mp3';
 // Native <audio loop playsinline> backed by the trimmed seamless MP3 track so
 // playback unlocks reliably inside iOS Safari (including hardware mute mode)
 // and WeChat WebView while staying synchronized with the intro beat drop.
-export function createChristmasAudio() {
+export function createChristmasAudio({ onStateChange } = {}) {
   let element;
   let disposed = false;
   let fadeRaf = 0;
   let generation = 0;
   let active = false;
+
+  function handleNativePlay() {
+    if (disposed) return;
+    active = true;
+    if (element && element.volume < 0.1) {
+      element.volume = 0.92;
+    }
+    onStateChange?.(true);
+  }
+
+  function handleNativePause() {
+    if (disposed) return;
+    active = false;
+    cancelFade();
+    onStateChange?.(false);
+  }
 
   function ensureElement() {
     if (element || disposed) return element;
@@ -22,6 +38,8 @@ export function createChristmasAudio() {
     element.setAttribute('playsinline', '');
     element.setAttribute('webkit-playsinline', '');
     element.setAttribute('x5-playsinline', '');
+    element.addEventListener('play', handleNativePlay);
+    element.addEventListener('pause', handleNativePause);
     return element;
   }
 
@@ -131,6 +149,8 @@ export function createChristmasAudio() {
       generation++;
       cancelFade();
       if (element) {
+        element.removeEventListener('play', handleNativePlay);
+        element.removeEventListener('pause', handleNativePause);
         element.pause();
         element.removeAttribute('src');
         element.load();

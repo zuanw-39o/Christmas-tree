@@ -130,7 +130,7 @@ const vertexShader = /* glsl */ `
         vStarGlint = 0.58 + 0.44 * pulse;
       }
     } else if (kind < 3.5) {
-      intensity = reveal(${cue.ruby.toFixed(2)}, 0.54, order, 0.40) * (0.66 + 0.20 * flicker) * 1.34;
+      intensity = reveal(${cue.ruby.toFixed(2)}, 0.54, order, 0.40) * (0.62 + 0.18 * flicker) * 1.12;
     } else if (kind < 4.5) {
       intensity = reveal(${cue.copper.toFixed(2)}, 0.48, order, 0.38) * 0.78 * flicker;
     } else if (kind < 5.5) {
@@ -207,8 +207,8 @@ const vertexShader = /* glsl */ `
       float radial = max(0.35, length(point.xz));
       float facing = clamp((mv.z - axisZ) / radial, -1.0, 1.0);
       float treePhase = (1.0 - uGate) * (uBurstTime >= 0.0 ? smoothstep(2.9, 5.1, uBurstTime) : 1.0);
-      float backLight = kind < 0.5 ? 0.46 : kind < 1.5 ? 0.52 : kind < 2.5 ? 0.54 : kind < 3.5 ? 0.52 : 0.66;
-      float frontLight = kind < 0.5 ? 1.22 : kind < 1.5 ? 1.38 : kind < 2.5 ? 1.32 : kind < 3.5 ? 1.44 : 1.26;
+      float backLight = kind < 0.5 ? 0.46 : kind < 1.5 ? 0.52 : kind < 2.5 ? 0.54 : kind < 3.5 ? 0.46 : 0.66;
+      float frontLight = kind < 0.5 ? 1.22 : kind < 1.5 ? 1.38 : kind < 2.5 ? 1.32 : kind < 3.5 ? 1.18 : 1.26;
       float depthShade = mix(1.0, mix(backLight, frontLight, smoothstep(-0.85, 0.85, facing)), treePhase);
       intensity *= depthShade;
       if (kind < 0.5) {

@@ -136,16 +136,16 @@ export function createTreeData(theme = {}) {
     }
   }
 
-  for (let i = 0; i < 42; i++) {
-    const point = ornamentPosition(i, 42, 2.3, 0.05, 0.82, 0.97);
-    const size = between(0.105, 0.168) * (1 - i / 125);
+  for (let i = 0; i < 36; i++) {
+    const point = ornamentPosition(i, 36, 2.3, 0.05, 0.82, 0.95);
+    const size = between(0.084, 0.126) * (1 - i / 115);
     const order = random();
     const useAlt = i % 2 === 1;
     const baseRgb = useAlt ? ornamentAltRgb : rubyRgb;
     anchors.push({
       point,
       label: 'ruby.hang()',
-      color: useAlt ? '#8ef0e8' : '#ffa2ba',
+      color: useAlt ? '#c8e8ff' : '#ffa2ba',
       order,
       kind: particleKind.ruby,
     });
@@ -156,25 +156,25 @@ export function createTreeData(theme = {}) {
       const capR = size * 0.28;
       add(particleKind.ruby, [
         point[0] + Math.cos(capAngle) * capR,
-        point[1] + size * 1.04 + between(-0.012, 0.012),
+        point[1] + size * 1.04 + between(-0.010, 0.010),
         point[2] + Math.sin(capAngle) * capR,
-      ], [goldRgb[0] * 0.95, goldRgb[1] * 0.95, goldRgb[2] * 0.95], between(1.25, 1.85), order);
+      ], [goldRgb[0] * 0.82, goldRgb[1] * 0.82, goldRgb[2] * 0.82], between(1.05, 1.55), order);
     }
-    for (let j = 0; j < 56; j++) {
+    for (let j = 0; j < 48; j++) {
       const y = between(-1, 1);
       const angle = between(0, TAU);
       const reach = Math.sqrt(1 - y * y);
       const x = Math.cos(angle) * reach;
       const z = Math.sin(angle) * reach;
-      const highlight = Math.max(0, 0.72 * y + 0.66 * Math.cos(angle - radial) * reach) ** 3.6;
-      const tone = between(0.76, 1.18);
+      const highlight = Math.max(0, 0.72 * y + 0.66 * Math.cos(angle - radial) * reach) ** 3.8;
+      const tone = between(0.68, 1.02);
       add(particleKind.ruby, [point[0] + size * x, point[1] + size * y, point[2] + size * z],
         [
-          baseRgb[0] * tone + highlight * 0.92,
-          baseRgb[1] * tone + highlight * 0.82,
-          baseRgb[2] * tone + highlight * 0.86,
+          baseRgb[0] * tone + highlight * 0.72,
+          baseRgb[1] * tone + highlight * 0.64,
+          baseRgb[2] * tone + highlight * 0.68,
         ],
-        between(1.30, 2.38) + highlight * 0.55, order);
+        between(1.12, 1.98) + highlight * 0.40, order);
     }
   }
 

@@ -212,7 +212,11 @@ function renderClauses(node, text) {
     setStar(position) {
       guide.classList.toggle('is-visible', position.visible);
       if (position.visible) {
-        guide.style.transform = `translate(${position.x + 12}px, ${position.y - 36}px)`;
+        const maxX = Math.max(12, (position.width || window.innerWidth) - 148);
+        const maxY = Math.max(64, (position.height || window.innerHeight) - 64);
+        const guideX = Math.min(Math.max(12, position.x + 24), maxX);
+        const guideY = Math.min(Math.max(64, position.y - 38), maxY);
+        guide.style.transform = `translate(${guideX}px, ${guideY}px)`;
       }
     },
     setBurstWish(visible) {

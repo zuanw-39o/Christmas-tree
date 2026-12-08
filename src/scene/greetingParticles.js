@@ -125,10 +125,17 @@ export function createGreeting(canvas, theme = {}) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const artWidth = wide ? Math.min(w * 0.275, 430) : Math.min(w * 0.68, h * 0.34, 308);
+      const artWidth = wide
+        ? Math.min(w * 0.275, 430)
+        : Math.min(w * 0.68, h * (h < 720 ? 0.31 : 0.34), 308);
       scale = artWidth / ART_WIDTH;
       left = wide ? w - artWidth - Math.max(18, Math.min(w * 0.035, 64)) : (w - artWidth) / 2;
-      top = h * (wide ? 0.48 : 0.822) - artHeight * scale * 0.50;
+      const yRatio = wide
+        ? 0.48
+        : h < 780
+          ? 0.785 + 0.037 * Math.max(0, (h - 640) / 140)
+          : 0.822;
+      top = h * yRatio - artHeight * scale * 0.50;
       lastTime = -1;
     },
     render(time, intro, immediate = false) {

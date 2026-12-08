@@ -39,16 +39,20 @@ const vertexShader = /* glsl */ `
   }
 
   vec3 helixPosition(float p, float strandOffset, float spreadSeed) {
-    float y = mix(-3.40, STAR_Y, p);
-    float r = mix(2.75, 0.08, pow(p, 0.90));
+    float y = mix(-3.18, STAR_Y, p);
+    float r = mix(2.78, 0.08, pow(p, 0.90));
     float angle = p * TAU * 3.2 + strandOffset - 0.65;
     float h1 = fract(sin(spreadSeed * 127.1 + 19.3) * 43758.5453);
     float h2 = fract(sin(spreadSeed * 269.5 + 47.1) * 43758.5453);
-    float radialSpread = (h1 - 0.5) * mix(0.54, 0.14, p);
-    float verticalSpread = (h2 - 0.5) * mix(0.36, 0.10, p);
+    float radialSpread = (h1 - 0.5) * mix(0.50, 0.13, p);
+    float verticalSpread = (h2 - 0.5) * mix(0.32, 0.09, p);
     float px = cos(angle) * (r + radialSpread);
     float pz = sin(angle) * (r + radialSpread);
     return vec3(px, y + verticalSpread, pz);
+  }
+
+  float cascadeArrival(float p) {
+    return 3.58 + 1.02 * (1.0 - clamp(p, 0.0, 1.0));
   }
 
   vec3 gateDiscPosition(float seed, float order, float kind) {
@@ -95,34 +99,37 @@ const vertexShader = /* glsl */ `
     vDirection = vec2(1.0, 0.0);
 
     if (kind < 0.5) {
-      float tree = reveal(3.62, 1.75, 1.0 - order, 0.78);
+      float p = clamp(order, 0.0, 1.0);
+      float hit = cascadeArrival(p);
+      float tree = smoothstep(hit, hit + 0.58, uIntro);
+      float cascadeFlash = exp(-pow((uIntro - hit - 0.14) / 0.16, 2.0)) * smoothstep(3.45, 3.65, uIntro);
       float helixWeight = 0.0;
       float comet = 0.0;
       if (tree < 0.9999) {
         float leadP = clamp((uIntro - 1.25) / 2.30, 0.0, 1.0);
-        if (seed <= 0.52) {
-          float trailPos = seed / 0.52;
-          float distBehind = leadP - trailPos;
+        float spiral = tree * (1.0 - tree);
+        if (seed <= 0.34) {
+          float distBehind = leadP - p;
           float headMask = smoothstep(-0.025, 0.008, distBehind);
-          comet = exp(-distBehind * distBehind * 260.0) * step(-0.025, distBehind) * (1.0 - smoothstep(3.52, 3.85, uIntro));
-          float tail = exp(-max(0.0, distBehind) * 2.05) * headMask;
+          comet = exp(-distBehind * distBehind * 240.0) * step(-0.025, distBehind) * (1.0 - smoothstep(3.52, 3.82, uIntro));
+          float tail = exp(-max(0.0, distBehind) * 1.45) * headMask;
           float spark = step(0.84, fract(seed * 41.3));
-          helixWeight = tail * smoothstep(1.15, 1.48, uIntro) * (0.94 + 0.62 * spark);
-          vec3 helixPt = helixPosition(trailPos, 0.0, seed);
-          float spiral = tree * (1.0 - tree);
-          point.xz = rotate2(spiral * (2.6 + seed)) * point.xz;
+          float helixDissolve = 1.0 - smoothstep(hit - 0.04, hit + 0.28, uIntro);
+          helixWeight = tail * smoothstep(1.15, 1.45, uIntro) * (0.96 + 0.54 * spark) * helixDissolve;
+          vec3 helixPt = helixPosition(p, 0.0, seed);
+          point.xz = rotate2(spiral * (2.2 + seed * 0.8)) * point.xz;
           point = mix(helixPt, point, tree);
           tint = mix(tint * vec3(1.06, 1.0, 1.12) + vec3(0.36, 0.30, 0.28) * comet, tint, tree);
         } else {
-          vec3 helixPt = helixPosition(fract(seed * 7.1), 0.0, seed);
-          float spiral = tree * (1.0 - tree);
-          point.xz = rotate2(spiral * (2.4 + seed)) * point.xz;
-          point = mix(helixPt, point, tree);
+          vec3 bloomOrigin = vec3(point.x * 0.58, point.y + 0.22, point.z * 0.58);
+          point.xz = rotate2(spiral * (1.5 + seed * 0.6)) * point.xz;
+          point = mix(bloomOrigin, point, tree);
         }
       }
-      intensity = (helixWeight * (1.0 - tree) + 0.80 * tree) * flicker + comet * 1.15;
-      size *= 1.0 + comet * 1.35 + 0.18 * helixWeight * (1.0 - tree);
-      vStarGlint = max(vStarGlint, comet * 0.90);
+      tint += vec3(0.24, 0.22, 0.26) * cascadeFlash * tree;
+      intensity = (helixWeight + (0.80 + 0.38 * cascadeFlash) * tree) * flicker + comet * 1.15;
+      size *= 1.0 + comet * 1.30 + 0.18 * helixWeight + 0.24 * cascadeFlash * tree;
+      vStarGlint = max(vStarGlint, max(comet * 0.90, cascadeFlash * tree * 0.45));
       if (uGate > 0.001) {
         vec3 discPos = gateDiscPosition(seed, order, kind);
         float spinOut = (1.0 - uGate) * uGate * 2.4;
@@ -136,36 +143,47 @@ const vertexShader = /* glsl */ `
         size = mix(size, mix(0.85, 2.05, fract(seed * 53.1)), uGate);
       }
     } else if (kind < 1.5) {
-      float ribbonReveal = reveal(${cue.gold.toFixed(2)}, 1.12, order, 0.34);
-      float ribbonFlow = 0.76 + 0.44 * pow(0.5 + 0.5 * sin(order * 24.0 - uTime * 2.1), 2.4);
-      float headOrder = (uIntro - ${cue.gold.toFixed(2)}) / 1.24;
-      float comet = exp(-pow(order - headOrder, 2.0) * 360.0) *
-        smoothstep(${(cue.gold - 0.05).toFixed(2)}, ${(cue.gold + 0.18).toFixed(2)}, uIntro) *
-        (1.0 - smoothstep(${(cue.gold + 1.22).toFixed(2)}, ${(cue.gold + 1.65).toFixed(2)}, uIntro));
-      intensity = ribbonReveal * (0.66 + 0.16 * flicker) * 1.32 * ribbonFlow + comet * 1.35;
-      size *= (1.0 + 0.16 * (ribbonFlow - 0.76)) * (1.0 + comet * 1.05);
-      tint += vec3(0.42, 0.38, 0.26) * comet;
-      vStarGlint = max(vStarGlint, comet * 0.85);
-      point.xz *= 1.0 + 0.007 * sin(uTime * 1.2 + order * 37.0);
-
-      float companionReveal = smoothstep(1.15, 1.48, uIntro) * (1.0 - smoothstep(3.60, 4.35, uIntro));
-      if (companionReveal > 0.001 && uIntro < 4.50) {
+      if (uIntro < 4.95) {
+        float p = clamp(order, 0.0, 1.0);
+        float hit = cascadeArrival(p);
         float leadP = clamp((uIntro - 1.25) / 2.30, 0.0, 1.0);
-        float distBehind = leadP - seed;
+        float distBehind = leadP - p;
         float headMask = smoothstep(-0.025, 0.008, distBehind);
-        float ascComet = exp(-distBehind * distBehind * 260.0) * step(-0.025, distBehind) * (1.0 - smoothstep(3.52, 3.85, uIntro));
-        float tail = exp(-max(0.0, distBehind) * 1.95) * headMask;
-        vec3 ascPt = helixPosition(seed, 3.1415926, seed + 0.37);
-        point = mix(point, ascPt, companionReveal);
-        float ascInt = (tail * 1.10 * flicker + ascComet * 1.25) * companionReveal;
-        intensity = mix(intensity, ascInt, companionReveal);
-        size = mix(size, size * (1.15 + ascComet * 1.35), companionReveal);
-        tint = mix(tint, tint + vec3(0.40, 0.36, 0.24) * ascComet, companionReveal);
-        vStarGlint = max(vStarGlint, ascComet * 0.90 * companionReveal);
+        float ascComet = exp(-distBehind * distBehind * 240.0) * step(-0.025, distBehind) * (1.0 - smoothstep(3.52, 3.82, uIntro));
+        float tail = exp(-max(0.0, distBehind) * 1.45) * headMask;
+        float helixDissolve = 1.0 - smoothstep(hit - 0.04, hit + 0.28, uIntro);
+        float dissolveAmt = 1.0 - helixDissolve;
+        float sparkBurst = helixDissolve * dissolveAmt * 4.0;
+        vec3 ascPt = helixPosition(p, 3.1415926, seed + 0.37);
+        float scatterAngle = atan(ascPt.z, ascPt.x) + dissolveAmt * (1.2 + seed * 0.8);
+        float scatterR = length(ascPt.xz) + dissolveAmt * (0.26 + 0.34 * fract(seed * 19.3));
+        ascPt.x = cos(scatterAngle) * scatterR;
+        ascPt.z = sin(scatterAngle) * scatterR;
+        ascPt.y -= dissolveAmt * (0.14 + 0.20 * fract(seed * 31.7));
+        point = ascPt;
+        float ascPresence = smoothstep(1.15, 1.45, uIntro) * helixDissolve;
+        intensity = (tail * (1.02 + 0.62 * sparkBurst) * flicker + ascComet * 1.18) * ascPresence;
+        size *= 1.0 + ascComet * 1.30 + 0.26 * sparkBurst;
+        tint += vec3(0.40, 0.36, 0.24) * max(ascComet, sparkBurst * 0.55);
+        vStarGlint = max(vStarGlint, max(ascComet * 0.90, sparkBurst * 0.52) * ascPresence);
+      } else {
+        float ribbonReveal = reveal(${cue.gold.toFixed(2)}, 1.12, order, 0.34);
+        float ribbonFlow = 0.76 + 0.44 * pow(0.5 + 0.5 * sin(order * 24.0 - uTime * 2.1), 2.4);
+        float headOrder = (uIntro - ${cue.gold.toFixed(2)}) / 1.24;
+        float comet = exp(-pow(order - headOrder, 2.0) * 360.0) *
+          smoothstep(${(cue.gold - 0.05).toFixed(2)}, ${(cue.gold + 0.18).toFixed(2)}, uIntro) *
+          (1.0 - smoothstep(${(cue.gold + 1.22).toFixed(2)}, ${(cue.gold + 1.65).toFixed(2)}, uIntro));
+        intensity = ribbonReveal * (0.66 + 0.16 * flicker) * 1.32 * ribbonFlow + comet * 1.35;
+        size *= (1.0 + 0.16 * (ribbonFlow - 0.76)) * (1.0 + comet * 1.05);
+        tint += vec3(0.42, 0.38, 0.26) * comet;
+        vStarGlint = max(vStarGlint, comet * 0.85);
+        point.xz *= 1.0 + 0.007 * sin(uTime * 1.2 + order * 37.0);
       }
 
       if (uGate > 0.001) {
         vec3 discPos = gateDiscPosition(seed, order, kind);
+        float spinOut = (1.0 - uGate) * uGate * 2.4;
+        discPos.xz = rotate2(spinOut * (0.8 + seed)) * discPos.xz;
         point = mix(point, discPos, uGate);
         intensity = mix(intensity, 0.78 * flicker, uGate);
         size = mix(size, mix(1.05, 2.25, fract(seed * 41.9)), uGate);
@@ -515,6 +533,26 @@ export function createTreeSystem(scene, theme) {
   starHalo.frustumCulled = false;
   starHalo.renderOrder = 2;
 
+  const companionHaloUniforms = {
+    uTime: uniforms.uTime,
+    uHaloAlpha: { value: 0 },
+    uStarColor: { value: new THREE.Vector3(goldRgb[0] * 0.68, goldRgb[1] * 0.68, goldRgb[2] * 0.68) },
+  };
+  const companionHaloMaterial = new THREE.ShaderMaterial({
+    uniforms: companionHaloUniforms,
+    vertexShader: quadVertexShader,
+    fragmentShader: starHaloFragmentShader,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
+  const companionHalo = new THREE.Mesh(starHaloGeometry, companionHaloMaterial);
+  companionHalo.position.set(0, -0.35, 0);
+  companionHalo.frustumCulled = false;
+  companionHalo.renderOrder = 2;
+  companionHalo.visible = false;
+
   const groundUniforms = {
     uGroundAlpha: { value: 0 },
     uInnerColor: { value: new THREE.Vector3(goldRgb[0] * 0.38, goldRgb[1] * 0.38, goldRgb[2] * 0.38) },
@@ -544,7 +582,7 @@ export function createTreeSystem(scene, theme) {
   trails.frustumCulled = false;
   trails.renderOrder = 1;
   points.renderOrder = 1;
-  scene.add(coreCone, groundGlow, trails, points, starHalo);
+  scene.add(coreCone, groundGlow, trails, points, starHalo, companionHalo);
 
   const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
   const starCollider = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), hitMaterial);
@@ -614,8 +652,8 @@ export function createTreeSystem(scene, theme) {
       uniforms.uTime.value = time;
       uniforms.uGate.value = gate;
       uniforms.uStarYaw.value = Math.atan2(camera.position.x, camera.position.z);
-      const introReveal = THREE.MathUtils.smoothstep(intro, cue.silver, cue.silver + 2.2);
-      const coreReveal = THREE.MathUtils.smoothstep(intro, cue.silver + 0.55, cue.silver + 2.55);
+      const introReveal = THREE.MathUtils.smoothstep(intro, cue.silver, cue.silver + 1.85);
+      const coreReveal = THREE.MathUtils.smoothstep(intro, cue.silver + 0.30, cue.silver + 1.75);
       const groundPreGlow = THREE.MathUtils.smoothstep(intro, 1.15, 2.15) * 0.55;
       const gateFade = 1 - THREE.MathUtils.smoothstep(gate, 0, 0.65);
       const burstFade = trails.visible
@@ -634,9 +672,17 @@ export function createTreeSystem(scene, theme) {
       const gateSeedAlpha = gate * (0.68 + 0.14 * Math.sin(time * 2.0));
 
       const leadP = THREE.MathUtils.clamp((intro - 1.25) / 2.30, 0, 1);
-      const pilotFade = THREE.MathUtils.smoothstep(intro, 0.85, 1.35) * (1 - THREE.MathUtils.smoothstep(intro, 3.85, 4.75));
-      const summitFlash = Math.exp(-(((intro - 3.58) / 0.28) ** 2)) * 0.95;
-      const pilotAlpha = Math.max(pilotFade * 0.88, summitFlash);
+      const pilotFade = THREE.MathUtils.smoothstep(intro, 0.85, 1.30) * (1 - THREE.MathUtils.smoothstep(intro, 3.60, 4.22));
+      const summitFlash = Math.exp(-(((intro - 3.58) / 0.26) ** 2)) * 0.90;
+      const pilotAlpha = Math.max(pilotFade * 0.84, summitFlash);
+      const helixR = THREE.MathUtils.lerp(2.78, 0.08, leadP ** 0.90);
+      const helixAngle = leadP * Math.PI * 2 * 3.2 - 0.65;
+      const hx = Math.cos(helixAngle) * helixR;
+      const hz = Math.sin(helixAngle) * helixR;
+      const hy = THREE.MathUtils.lerp(-3.18, STAR_Y, leadP);
+      const seedY = -0.35 + 0.06 * Math.sin(time * 1.6);
+      const blend = THREE.MathUtils.smoothstep(intro, 0.85, 1.38);
+      const pilotScale = THREE.MathUtils.lerp(0.56, 0.66, leadP) + summitFlash * 0.58;
 
       haloUniforms.uHaloAlpha.value = Math.min(
         1.35,
@@ -644,14 +690,7 @@ export function createTreeSystem(scene, theme) {
       );
       starHalo.visible = haloUniforms.uHaloAlpha.value > 0.002;
       if (starHalo.visible) {
-        const helixR = THREE.MathUtils.lerp(2.75, 0.08, leadP ** 0.90);
-        const helixAngle = leadP * Math.PI * 2 * 3.2 - 0.65;
-        const hx = Math.cos(helixAngle) * helixR;
-        const hz = Math.sin(helixAngle) * helixR;
-        const hy = THREE.MathUtils.lerp(-3.40, STAR_Y, leadP);
-        const seedY = -0.35 + 0.06 * Math.sin(time * 1.6);
-        if (intro < 4.80) {
-          const blend = THREE.MathUtils.smoothstep(intro, 0.85, 1.40);
+        if (intro < 4.45) {
           starHalo.position.set(
             THREE.MathUtils.lerp(0, hx, blend),
             THREE.MathUtils.lerp(seedY, hy, blend),
@@ -660,18 +699,31 @@ export function createTreeSystem(scene, theme) {
         } else {
           starHalo.position.set(0, THREE.MathUtils.lerp(STAR_Y, seedY, gate), 0);
         }
-        const pilotScale = THREE.MathUtils.lerp(0.58, 0.68, leadP) + summitFlash * 0.65;
-        const targetScale = intro < 4.80 ? pilotScale : 1.0 + 0.32 * pulseAtStar + launchSurge * 0.5;
+        const targetScale = intro < 4.45 ? pilotScale : 1.0 + 0.32 * pulseAtStar + launchSurge * 0.5;
         starHalo.scale.setScalar(THREE.MathUtils.lerp(targetScale, 0.58, gate));
         starHalo.quaternion.copy(camera.quaternion);
       }
+
+      const companionAlpha = intro < 4.45 ? Math.max(pilotFade * 0.82, summitFlash * 0.72) * (1 - gate * 0.65) : 0;
+      companionHaloUniforms.uHaloAlpha.value = companionAlpha;
+      companionHalo.visible = companionAlpha > 0.002;
+      if (companionHalo.visible) {
+        companionHalo.position.set(
+          THREE.MathUtils.lerp(0, -hx, blend),
+          THREE.MathUtils.lerp(seedY, hy, blend),
+          THREE.MathUtils.lerp(0, -hz, blend),
+        );
+        companionHalo.scale.setScalar(pilotScale * 0.96);
+        companionHalo.quaternion.copy(camera.quaternion);
+      }
     },
     dispose() {
-      scene.remove(coreCone, groundGlow, starHalo, points, trails, starCollider, canopyCollider);
+      scene.remove(coreCone, groundGlow, starHalo, companionHalo, points, trails, starCollider, canopyCollider);
       coreGeometry.dispose();
       coreMaterial.dispose();
       starHaloGeometry.dispose();
       starHaloMaterial.dispose();
+      companionHaloMaterial.dispose();
       groundGeometry.dispose();
       groundMaterial.dispose();
       geometry.dispose();

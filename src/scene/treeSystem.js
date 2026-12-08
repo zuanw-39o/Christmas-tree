@@ -24,6 +24,8 @@ const vertexShader = /* glsl */ `
 
   const float TAU = 6.2831853;
   const float STAR_Y = ${STAR_Y};
+  const float CROWN_BASE = -2.65;
+  const float CROWN_HEIGHT = 5.4;
 
   mat2 rotate2(float angle) {
     float c = cos(angle);
@@ -99,13 +101,13 @@ const vertexShader = /* glsl */ `
         tint = mix(tint * vec3(0.89, 1.0, 1.18), tint, tree);
       }
       float windWeight = wind * (1.0 - tree);
-      intensity = (0.62 * windWeight + 0.76 * tree) * flicker;
+      intensity = (0.62 * windWeight + 0.80 * tree) * flicker;
       size *= 1.0 + 0.15 * windWeight;
       if (uGate > 0.001) {
         vec3 discPos = gateDiscPosition(seed, order, kind);
         float spinOut = (1.0 - uGate) * uGate * 2.4;
         discPos.xz = rotate2(spinOut * (0.8 + seed)) * discPos.xz;
-        float discFade = step(seed, 0.72) * (0.28 + 0.55 * pow(fract(seed * 19.7), 2.0));
+        float discFade = step(seed, 0.60) * (0.28 + 0.55 * pow(fract(seed * 19.7), 2.0));
         point = mix(point, discPos, uGate);
         intensity = mix(intensity, discFade * flicker * (0.85 + 0.15 * sin(uTime * 1.4 + order * 18.0)), uGate);
         size = mix(size, mix(0.85, 2.05, fract(seed * 53.1)), uGate);
@@ -123,19 +125,19 @@ const vertexShader = /* glsl */ `
       }
     } else if (kind < 2.5) {
       float pulse = 0.52 + 0.48 * pow(0.5 + 0.5 * sin(uTime * 2.2 + 22.0 * order), 2.0);
-      intensity = reveal(${cue.blue.toFixed(2)}, 0.52, order, 0.35) * pulse;
+      intensity = reveal(${cue.blue.toFixed(2)}, 0.52, order, 0.35) * pulse * 1.12;
       if (size > 3.2) {
-        vStarGlint = 0.48 + 0.42 * pulse;
+        vStarGlint = 0.58 + 0.44 * pulse;
       }
     } else if (kind < 3.5) {
-      intensity = reveal(${cue.ruby.toFixed(2)}, 0.54, order, 0.40) * (0.66 + 0.20 * flicker) * 1.28;
+      intensity = reveal(${cue.ruby.toFixed(2)}, 0.54, order, 0.40) * (0.66 + 0.20 * flicker) * 1.34;
     } else if (kind < 4.5) {
-      intensity = reveal(${cue.copper.toFixed(2)}, 0.48, order, 0.38) * 0.74 * flicker;
+      intensity = reveal(${cue.copper.toFixed(2)}, 0.48, order, 0.38) * 0.78 * flicker;
     } else if (kind < 5.5) {
       float star = reveal(${cue.star.toFixed(2)} + 0.15, 0.60, order, 0.55);
       point.xz = rotate2(-uStarYaw) * point.xz;
       point.y = STAR_Y + (point.y - STAR_Y) * (0.58 + star * 0.42);
-      intensity = star * (0.44 + 0.16 * flicker);
+      intensity = star * (0.52 + 0.18 * flicker);
       if (uGate > 0.001) {
         vec3 seedStar = vec3(point.x * 0.44, -0.35 + (point.y - STAR_Y) * 0.44 + 0.06 * sin(uTime * 1.6), point.z * 0.44);
         point = mix(point, seedStar, uGate);
@@ -199,6 +201,21 @@ const vertexShader = /* glsl */ `
       intensity = 0.0;
     }
 
+    vec4 mv = modelViewMatrix * vec4(point, 1.0);
+    if (kind < 4.5) {
+      float axisZ = (modelViewMatrix * vec4(0.0, point.y, 0.0, 1.0)).z;
+      float radial = max(0.35, length(point.xz));
+      float facing = clamp((mv.z - axisZ) / radial, -1.0, 1.0);
+      float treePhase = (1.0 - uGate) * (uBurstTime >= 0.0 ? smoothstep(2.9, 5.1, uBurstTime) : 1.0);
+      float backLight = kind < 0.5 ? 0.46 : kind < 1.5 ? 0.52 : kind < 3.5 ? 0.54 : 0.66;
+      float frontLight = kind < 0.5 ? 1.22 : kind < 1.5 ? 1.38 : 1.32;
+      float depthShade = mix(1.0, mix(backLight, frontLight, smoothstep(-0.85, 0.85, facing)), treePhase);
+      intensity *= depthShade;
+      if (kind < 0.5) {
+        tint *= mix(1.0, mix(0.86, 1.08, smoothstep(-0.85, 0.85, facing)), treePhase);
+      }
+    }
+
     vAlpha = intensity;
     vColor = tint;
     if (vAlpha < 0.001) {
@@ -206,7 +223,6 @@ const vertexShader = /* glsl */ `
       gl_PointSize = 1.0;
       return;
     }
-    vec4 mv = modelViewMatrix * vec4(point, 1.0);
     gl_Position = projectionMatrix * mv;
     float portraitLift = mix(1.0, 1.06, smoothstep(1.0, 0.5, uViewportAspect));
     float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.55, 1.45) * portraitLift;
@@ -248,6 +264,56 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+const coreVertexShader = /* glsl */ `
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  varying float vHeight;
+
+  void main() {
+    vHeight = clamp((position.y + 2.65) / 5.4, 0.0, 1.0);
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mv.xyz);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const coreFragmentShader = /* glsl */ `
+  uniform float uCoreOpacity;
+  uniform vec3 uCoreShadow;
+  uniform vec3 uCoreGlow;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  varying float vHeight;
+
+  void main() {
+    float ndotv = clamp(dot(normalize(vNormalView), normalize(vViewDir)), 0.0, 1.0);
+    float silhouette = smoothstep(0.05, 0.72, ndotv);
+    float innerHeart = pow(smoothstep(0.18, 0.96, ndotv), 1.8) * (1.0 - 0.36 * vHeight);
+    float verticalMask = smoothstep(0.0, 0.14, vHeight) * (1.0 - smoothstep(0.86, 1.0, vHeight));
+    float alpha = 0.72 * pow(silhouette, 1.15) * verticalMask * uCoreOpacity;
+    if (alpha < 0.002) discard;
+    vec3 bodyColor = uCoreShadow + uCoreGlow * innerHeart;
+    gl_FragColor = vec4(bodyColor, alpha);
+  }
+`;
+
+function createCoreGeometry() {
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, 36, 16, true);
+  const pos = geometry.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const h = THREE.MathUtils.clamp(y + 0.5, 0, 1);
+    const radius = (2.85 * (1 - h) ** 0.88 + 0.045) * 0.86;
+    pos.setXYZ(i, x * radius, -2.65 + h * 5.4, z * radius);
+  }
+  pos.needsUpdate = true;
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
 export function createTreeSystem(scene, theme) {
   const data = createTreeData(theme);
   const geometry = new THREE.BufferGeometry();
@@ -275,14 +341,49 @@ export function createTreeSystem(scene, theme) {
     depthWrite: false,
     depthTest: false,
   });
+  const silverRgb = theme?.silver ?? [0.79, 0.96, 1.19];
+  const goldRgb = theme?.gold ?? [1.25, 0.79, 0.35];
+  const coreUniforms = {
+    uCoreOpacity: { value: 0 },
+    uCoreShadow: {
+      value: new THREE.Vector3(
+        0.005 + silverRgb[0] * 0.010,
+        0.006 + silverRgb[1] * 0.010,
+        0.011 + silverRgb[2] * 0.010,
+      ),
+    },
+    uCoreGlow: {
+      value: new THREE.Vector3(
+        (silverRgb[0] * 0.55 + goldRgb[0] * 0.45) * 0.022,
+        (silverRgb[1] * 0.55 + goldRgb[1] * 0.45) * 0.022,
+        (silverRgb[2] * 0.55 + goldRgb[2] * 0.45) * 0.022,
+      ),
+    },
+  };
+  const coreGeometry = createCoreGeometry();
+  const coreMaterial = new THREE.ShaderMaterial({
+    uniforms: coreUniforms,
+    vertexShader: coreVertexShader,
+    fragmentShader: coreFragmentShader,
+    transparent: true,
+    blending: THREE.NormalBlending,
+    depthWrite: false,
+    depthTest: false,
+    side: THREE.FrontSide,
+  });
+  const coreCone = new THREE.Mesh(coreGeometry, coreMaterial);
+  coreCone.frustumCulled = false;
+  coreCone.renderOrder = 0;
+
   const material = createMaterial(0);
   const trailMaterial = createMaterial(1);
   const points = new THREE.Points(geometry, material);
   const trails = new THREE.Points(geometry, trailMaterial);
   points.frustumCulled = false;
   trails.frustumCulled = false;
+  trails.renderOrder = 1;
   points.renderOrder = 1;
-  scene.add(trails, points);
+  scene.add(coreCone, trails, points);
 
   const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
   const starCollider = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), hitMaterial);
@@ -352,11 +453,20 @@ export function createTreeSystem(scene, theme) {
       uniforms.uTime.value = time;
       uniforms.uGate.value = gate;
       uniforms.uStarYaw.value = Math.atan2(camera.position.x, camera.position.z);
+      const introReveal = THREE.MathUtils.smoothstep(intro, cue.silver, cue.silver + 2.2);
+      const gateFade = 1 - THREE.MathUtils.smoothstep(gate, 0, 0.65);
+      const burstFade = trails.visible
+        ? (1 - THREE.MathUtils.smoothstep(elapsed, 0, 0.45) * (1 - THREE.MathUtils.smoothstep(elapsed, 3.1, 5.1)))
+        : 1;
+      coreUniforms.uCoreOpacity.value = introReveal * gateFade * burstFade;
+      coreCone.visible = coreUniforms.uCoreOpacity.value > 0.002;
       const pulse = pulseStart < 0 ? -1 : (time - pulseStart) / 1.72;
       uniforms.uPulse.value = pulse >= 0 && pulse < 1 ? -3.9 + pulse * 8.1 : -5;
     },
     dispose() {
-      scene.remove(points, trails, starCollider, canopyCollider);
+      scene.remove(coreCone, points, trails, starCollider, canopyCollider);
+      coreGeometry.dispose();
+      coreMaterial.dispose();
       geometry.dispose();
       material.dispose();
       trailMaterial.dispose();

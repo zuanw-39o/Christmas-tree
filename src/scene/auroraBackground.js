@@ -18,6 +18,7 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uAuroraLower;
   uniform vec3 uAuroraMiddle;
   uniform vec3 uAuroraUpper;
+  uniform vec4 uTreeBounds;
   varying vec2 vUv;
 
   float hash(vec2 point) {
@@ -126,15 +127,28 @@ const fragmentShader = /* glsl */ `
     col += meteor(uv, uTime) * max(skyglow, uGate * 0.42);
 
     float drift = uTime * 0.068;
-    vec3 aurora = curtain(uv, drift, 1.7, 0.52, -0.18) * 0.43;
-    aurora += curtain(uv, -drift * 0.67, 6.6, 0.63, -0.22) *
+    vec3 aurora = curtain(uv, drift, 1.7, 0.54, -0.18) * 0.42;
+    aurora += curtain(uv, -drift * 0.67, 6.6, 0.65, -0.22) *
       vec3(0.72, 0.97, 1.29) * 0.30;
-    aurora += curtain(uv, drift * 0.83, 12.1, 0.43, 0.26) *
+    aurora += curtain(uv, drift * 0.83, 12.1, 0.48, 0.24) *
       vec3(0.72, 0.85, 1.40) * 0.17;
-    float portraitBoost = mix(1.0, 1.32, smoothstep(1.05, 0.55, uAspect));
-    float sideLight = mix(0.54 + 0.46 * smoothstep(0.10, 0.47, abs(uv.x - 0.50)), 0.92, smoothstep(1.05, 0.55, uAspect));
+    float portrait = smoothstep(1.05, 0.55, uAspect);
+    float portraitBoost = mix(1.0, 1.12, portrait);
+    float sideLight = mix(
+      0.46 + 0.54 * smoothstep(0.08, 0.44, abs(uv.x - 0.50)),
+      0.62 + 0.38 * smoothstep(0.06, 0.42, abs(uv.x - 0.50)),
+      portrait
+    );
+    float treeSpanY = max(0.18, uTreeBounds.z - uTreeBounds.y);
+    float treeH = (uv.y - uTreeBounds.y) / treeSpanY;
+    float coneHalfW = mix(0.56, 0.14, clamp(treeH, 0.0, 1.0)) * treeSpanY / max(0.35, uAspect) + 0.05;
+    float dx = abs(uv.x - uTreeBounds.x);
+    float vEnv = smoothstep(-0.14, 0.12, treeH) * (1.0 - smoothstep(0.92, 1.24, treeH));
+    float hEnv = 1.0 - smoothstep(coneHalfW * 0.28, coneHalfW * 1.42, dx);
+    float duckScale = 1.0 - 0.70 * vEnv * hEnv * uTreeBounds.w;
     float mist = fbm(vec2(wide.x * 2.6 + 2.0, uv.y * 3.0 - drift * 0.22));
-    col += (aurora * sideLight * 1.28 * portraitBoost + vec3(0.006, 0.033, 0.033) * horizon * mist * 0.72) * skyglow;
+    vec3 themeMist = mix(uAuroraMiddle, uAuroraLower, 0.45) * 0.16 * horizon * mist;
+    col += (aurora * sideLight * 1.24 * portraitBoost + themeMist) * duckScale * skyglow;
 
     float farRidge = 0.145 + 0.164 * terrain(wide.x + 0.9, 2.9) +
       0.047 * smoothstep(0.1, 0.9, abs(wide.x));
@@ -165,6 +179,7 @@ export function createAuroraBackground(theme = {}) {
     uAuroraLower: { value: new THREE.Vector3(...(theme.auroraLower ?? [0.008, 0.238, 0.123])) },
     uAuroraMiddle: { value: new THREE.Vector3(...(theme.auroraMiddle ?? [0.013, 0.119, 0.162])) },
     uAuroraUpper: { value: new THREE.Vector3(...(theme.auroraUpper ?? [0.106, 0.055, 0.224])) },
+    uTreeBounds: { value: new THREE.Vector4(0.5, 0.18, 0.78, 0) },
   };
   const material = new THREE.ShaderMaterial({
     uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false,
@@ -181,10 +196,13 @@ export function createAuroraBackground(theme = {}) {
       uniforms.uAspect.value = width / height;
       uniforms.uSize.value.set(width * dpr, height * dpr);
     },
-    update(time, intro, gate = 0) {
+    update(time, intro, gate = 0, treeBounds = null) {
       uniforms.uTime.value = time;
       uniforms.uIntro.value = intro;
       uniforms.uGate.value = gate;
+      if (treeBounds) {
+        uniforms.uTreeBounds.value.set(treeBounds.x, treeBounds.baseY, treeBounds.topY, treeBounds.duck);
+      }
     },
     dispose() {
       geometry.dispose();

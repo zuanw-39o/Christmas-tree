@@ -74,45 +74,47 @@ export function createTreeData(theme = {}) {
     const point = branchPoint(tier, branch, along, spread + fuzzy);
     point[1] += between(-0.14, 0.14) * (1 - 0.42 * along) - twig * 0.05;
     const glint = random();
-    const light = 0.135 + 0.31 * glint ** 3 + (glint > 0.984 ? 0.72 : 0);
+    const light = 0.175 + 0.34 * glint ** 2.6 + (glint > 0.980 ? 0.76 : 0);
     const ice = between(0.66, 1.0);
     add(particleKind.silver, point, [
       light * silverRgb[0] * ice,
       light * silverRgb[1] * (0.94 + 0.08 * ice),
       light * silverRgb[2],
     ],
-      between(0.95, 2.05) + glint ** 4 * 1.05, (point[1] - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
+      between(1.0, 2.08) + glint ** 4 * 1.05, (point[1] - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
   }
 
-  // Soft volumetric inner crown stardust so the lower-middle core feels rich instead of hollow.
-  for (let i = 0; i < 2000; i++) {
-    const level = random() ** 1.15 * 0.88;
+  // Lush inner crown foliage & warm fairy sparkles filling the core without washing out front ornaments.
+  for (let i = 0; i < 4600; i++) {
+    const level = random() ** 1.22 * 0.92;
     const angle = between(0, TAU);
-    const radial = radiusAt(level) * between(0.16, 0.62);
+    const maxR = radiusAt(level);
+    const radial = maxR * (0.06 + random() ** 0.78 * 0.72);
     const y = heightAt(level) + between(-0.18, 0.22);
-    const warmMix = random() < 0.22;
+    const coreDepth = 1 - radial / (maxR + 0.01);
+    const warmMix = random() < (0.24 + 0.16 * coreDepth);
     const base = warmMix ? goldRgb : silverRgb;
-    const light = between(0.09, 0.24);
+    const light = between(0.11, 0.25) + coreDepth * 0.08 + (random() < 0.045 ? 0.34 : 0);
     add(particleKind.silver, [Math.cos(angle) * radial, y, Math.sin(angle) * radial], [
       light * base[0],
       light * base[1],
       light * base[2],
-    ], between(1.0, 2.1), (y - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
+    ], between(1.08, 2.15), (y - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
   }
 
   // Flowing champagne-gold spiral garland with crisp contrast.
-  for (let i = 0; i < 2680; i++) {
-    const along = (i + random()) / 2680;
+  for (let i = 0; i < 3200; i++) {
+    const along = (i + random()) / 3200;
     const strand = i % 2 === 0 ? 1 : -1;
     const level = 0.032 + along * 0.90;
     const angle = along * TAU * 4.35 + 0.72;
     const weave = Math.sin(angle * 6.0);
     const radius = radiusAt(level) * 0.955 + 0.056 * strand * Math.cos(angle * 6.0) + between(-0.042, 0.042);
     const y = heightAt(level) - 0.05 + strand * 0.054 * weave + between(-0.040, 0.040);
-    const light = between(0.28, 0.72) + (random() < 0.09 ? 0.64 : 0);
+    const light = between(0.32, 0.78) + (random() < 0.10 ? 0.68 : 0);
     const goldWarm = between(0.88, 1.12);
     add(particleKind.gold, [Math.cos(angle) * radius, y, Math.sin(angle) * radius],
-      [light * goldRgb[0], light * goldRgb[1] * goldWarm, light * goldRgb[2] * goldWarm], between(1.22, 2.45), along);
+      [light * goldRgb[0], light * goldRgb[1] * goldWarm, light * goldRgb[2] * goldWarm], between(1.30, 2.55), along);
   }
 
   function ornamentPosition(index, count, offset, start, span, radiusScale) {

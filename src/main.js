@@ -35,7 +35,7 @@ app.append(canvas, greetingCanvas);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(39, 1, 0.1, 100);
-camera.position.set(0, 0.95, 13.6);
+camera.position.set(0, -1.10, 13.6);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
@@ -43,7 +43,7 @@ controls.enablePan = false;
 controls.zoomSpeed = 0.85;
 controls.autoRotateSpeed = 0.28;
 controls.minPolarAngle = Math.PI * 0.31;
-controls.maxPolarAngle = Math.PI * 0.57;
+controls.maxPolarAngle = Math.PI * 0.58;
 
 const aurora = createAuroraBackground(config.theme);
 const tree = createTreeSystem(scene, config.theme);
@@ -87,8 +87,8 @@ const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 const gateCameraPos = new THREE.Vector3(0, 4.1, 12.2);
 const gateCameraTarget = new THREE.Vector3(0, -0.85, 0);
-const treeCameraPos = new THREE.Vector3(0, 0.95, 13.6);
-const treeCameraTarget = new THREE.Vector3(0, 0.03, 0);
+const treeCameraPos = new THREE.Vector3(0, -1.10, 13.6);
+const treeCameraTarget = new THREE.Vector3(0, -0.05, 0);
 
 let bounds;
 let lastWidth = 0;
@@ -270,11 +270,12 @@ function resize() {
   const rawDpr = window.devicePixelRatio || 1;
   const renderDpr = width <= 600 ? Math.min(rawDpr, 2.0) : Math.min(rawDpr, 1.5);
   const uiDpr = Math.min(rawDpr, 2.0);
-  const targetY = wide ? 0.03 : -1.18;
+  const targetY = wide ? -0.05 : -1.18;
   const nextDistance = wide ? 13.6 : Math.max(16.4, 7.9 / aspect);
+  const cameraYOffset = wide ? -1.05 : -0.92;
 
   treeCameraTarget.set(0, targetY, 0);
-  treeCameraPos.set(0, 0.95 + targetY - 0.03, nextDistance);
+  treeCameraPos.set(0, targetY + cameraYOffset, nextDistance);
   gateCameraTarget.set(0, wide ? -0.85 : -0.55, 0);
   gateCameraPos.set(0, wide ? 4.1 : 4.5, wide ? 12.2 : Math.max(13.6, 6.9 / aspect));
 

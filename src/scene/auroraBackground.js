@@ -157,7 +157,9 @@ const fragmentShader = /* glsl */ `
     float horizon = exp(-(distanceToHorizon * distanceToHorizon));
     vec3 col = vec3(0.00060, 0.00122, 0.00304) + vec3(0.0025, 0.0060, 0.014) * horizon * 0.66;
     float night = max(smoothstep(0.0, 1.05, uIntro), uGate * 0.86);
-    float skyglow = max(smoothstep(${cue.aurora.toFixed(2)}, ${(cue.aurora + 2.3).toFixed(2)}, uIntro), mix(0.14, 0.28, uGate));
+    float auroraPre = smoothstep(${cue.aurora.toFixed(2)}, ${(cue.aurora + 2.2).toFixed(2)}, uIntro) * 0.56;
+    float auroraClimax = smoothstep(13.70, 15.05, uIntro) * 0.44;
+    float skyglow = max(auroraPre + auroraClimax, mix(0.14, 0.28, uGate));
     float starFade = smoothstep(0.14, 0.46, uv.y);
     col += (stars(uv, 63.0, 0.80, 12.5) * 0.21 +
             stars(uv, 31.0, 0.87, 43.2) * 0.29 +

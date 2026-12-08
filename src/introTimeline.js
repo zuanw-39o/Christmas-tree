@@ -1,5 +1,5 @@
 export const INTRO_END = 16.6;
-export const BURST_DURATION = 5.5;
+export const BURST_DURATION = 11.0;
 export const PULSE_INTERVAL = 18;
 
 export const cue = Object.freeze({
@@ -7,12 +7,12 @@ export const cue = Object.freeze({
   rise: 1.9,
   silver: 3.6,
   gold: 5.0,
-  blue: 6.6,
-  ruby: 7.7,
-  copper: 8.8,
-  star: 9.8,
-  aurora: 13.8,
-  greeting: 14.4,
+  blue: 6.9,
+  ruby: 8.5,
+  copper: 9.8,
+  star: 10.7,
+  aurora: 11.6,
+  greeting: 14.3,
 });
 
 export const STAR_READY = cue.greeting;
@@ -28,6 +28,6 @@ export function visibleLineCount(time) {
 
 export function burstFrame(elapsed) {
   if (elapsed < 0 || elapsed >= BURST_DURATION) return { state: 'idle', progress: 0 };
-  const state = elapsed < 1.18 ? 'burst' : elapsed < 2.55 ? 'vortex' : 'reassembling';
+  const state = elapsed < 2.45 ? 'burst' : elapsed < 8.35 ? 'vortex' : 'reassembling';
   return { state, progress: elapsed / BURST_DURATION };
 }

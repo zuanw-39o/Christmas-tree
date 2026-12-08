@@ -165,7 +165,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   recipient: '',
   gateHeadline: '雪落成冬，树亮成星，愿你平安顺遂',
   gateButtonText: '点亮',
-  burstWish: '星河漫漫，愿你岁岁常欢愉',
+  burstWish: '岁岁无虞，长安常乐，祝你祝我祝我们',
   showGate: true,
   minimalOnLoad: true,
   autoplayMusic: true,

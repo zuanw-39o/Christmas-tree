@@ -228,7 +228,7 @@ function render(immediate = false) {
   if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
   continuousYaw += yawDelta;
   prevRawYaw = nextRawYaw;
-  tree.update(time, introTime, camera, gateBlend);
+  tree.update(time, introTime, camera, gateBlend, treeCameraTarget.y);
   snow.update(time, introTime, gateBlend);
   aurora.update(time, introTime, gateBlend, continuousYaw);
   greeting.render(time, introTime, immediate);
@@ -246,7 +246,7 @@ function render(immediate = false) {
     height: bounds.height,
     visible: starScreenPos.visible && (!starDiscovered || !minimalMode),
   });
-  overlay.setBurstWish(bursting && tree.burst.progress >= 0.14 && tree.burst.progress <= 0.80);
+  overlay.setBurstWish(bursting && tree.burst.progress >= 0.17 && tree.burst.progress <= 0.79);
   overlay.setInteractionHint(launched && introTime >= INTRO_END && !userInteracted && !bursting);
   overlay.setIntro(introTime, immediate);
   updateHover(immediate);
@@ -541,6 +541,8 @@ function animate(timestamp) {
         tree.startPulse(time);
         nextPulse = time + PULSE_INTERVAL;
       }
+      const baseRotateSpeed = reducedMotion ? 0.06 : 0.28;
+      controls.autoRotateSpeed = tree.burst.state !== 'idle' ? baseRotateSpeed * 0.42 : baseRotateSpeed;
       controls.autoRotate = !activePointers.size && time >= rotateAfter;
       controls.update(Math.min(time - previousTime, 0.05));
     }

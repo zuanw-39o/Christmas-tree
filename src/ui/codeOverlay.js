@@ -41,7 +41,7 @@ export function createCodeOverlay(
     recipient = '',
     gateHeadline = '雪落成冬，树亮成星，愿你平安顺遂',
     gateButtonText = '点亮',
-    burstWish = '星河漫漫，愿你岁岁常欢愉',
+    burstWish = '岁岁无虞，长安常乐，祝你祝我祝我们',
     showGate = true,
     theme = {},
   },
@@ -65,6 +65,40 @@ function renderClauses(node, text) {
     node.append(span);
   }
 }
+
+  function renderBurstWish(node, text) {
+    const raw = String(text ?? '').trim();
+    const mainNode = node.querySelector('.burst-wish-main');
+    const ruleNode = node.querySelector('.burst-wish-rule');
+    const subNode = node.querySelector('.burst-wish-sub');
+    if (!raw) {
+      mainNode.textContent = '';
+      subNode.textContent = '';
+      ruleNode.hidden = true;
+      subNode.hidden = true;
+      return;
+    }
+    const parts = raw.split(/(?<=[，。、；！？])/).map((s) => s.trim()).filter(Boolean);
+    let mainText = raw;
+    let subText = '';
+    if (parts.length >= 3) {
+      mainText = parts.slice(0, 2).join('').replace(/[，、；]$/, '');
+      subText = parts.slice(2).join('');
+    } else if (parts.length === 2) {
+      mainText = parts[0].replace(/[，、；]$/, '');
+      subText = parts[1];
+    }
+    renderClauses(mainNode, mainText);
+    if (subText) {
+      renderClauses(subNode, subText);
+      ruleNode.hidden = false;
+      subNode.hidden = false;
+    } else {
+      subNode.textContent = '';
+      ruleNode.hidden = true;
+      subNode.hidden = true;
+    }
+  }
 
   const coarsePointer = typeof window !== 'undefined' &&
     (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 768);
@@ -101,7 +135,11 @@ function renderClauses(node, text) {
       </svg>
       <span class="star-guide-tip">点一点</span>
     </div>
-    <p class="burst-wish" aria-live="polite" aria-hidden="true"></p>
+    <div class="burst-wish" aria-live="polite" aria-hidden="true">
+      <p class="burst-wish-main"></p>
+      <span class="burst-wish-rule" aria-hidden="true"></span>
+      <p class="burst-wish-sub"></p>
+    </div>
     <p class="interaction-hint" aria-hidden="true">${
       coarsePointer ? '点星星或夜空 · 指尖旋转缩放' : '点星星或夜空 · 拖拽旋转 · 滚轮缩放'
     }</p>
@@ -153,7 +191,7 @@ function renderClauses(node, text) {
   gateButton.textContent = gateButtonText;
   gateButton.addEventListener('click', () => onLaunch?.());
 
-  renderClauses(wishNode, burstWish);
+  renderBurstWish(wishNode, burstWish);
 
   const signatureNode = overlay.querySelector('.noel-signature');
   if (signature) {

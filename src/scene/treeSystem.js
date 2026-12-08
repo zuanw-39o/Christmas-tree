@@ -49,12 +49,14 @@ const vertexShader = /* glsl */ `
 
   vec3 gateDiscPosition(float seed, float order, float kind) {
     float band = floor(clamp(order, 0.0, 0.999) * 8.0) / 8.0;
-    float radialJitter = (fract(seed * 37.17) - 0.5) * 0.36;
-    float radius = mix(1.55, 6.25, band) + radialJitter;
-    float speed = 0.10 + 0.09 * (1.0 - band);
-    float angle = seed * TAU * 3.0 + band * 7.5 - uTime * speed + (kind > 0.5 ? 1.2 : 0.0);
-    float wave = 0.09 * sin(angle * 3.0 + band * 12.0 + uTime * 0.65);
-    return vec3(cos(angle) * radius, -1.65 + wave + (fract(seed * 91.3) - 0.5) * 0.14, sin(angle) * radius);
+    float radialJitter = (fract(seed * 37.17) - 0.5) * 0.34;
+    float radius = mix(1.28, 6.25, band) + radialJitter;
+    float speed = 0.12 + 0.11 * (1.0 - band);
+    float spiralTwist = band * 2.8;
+    float angle = seed * TAU * 3.0 + band * 7.5 + spiralTwist - uTime * speed + (kind > 0.5 ? 1.2 : 0.0);
+    float wave = 0.09 * sin(angle * 3.0 + band * 12.0 + uTime * 0.72);
+    float bowl = -1.68 + 0.42 * pow(1.0 - band, 1.8);
+    return vec3(cos(angle) * radius, bowl + wave + (fract(seed * 91.3) - 0.5) * 0.14, sin(angle) * radius);
   }
 
   vec3 burstPosition(vec3 point, float elapsed, float seed) {
@@ -107,15 +109,25 @@ const vertexShader = /* glsl */ `
         vec3 discPos = gateDiscPosition(seed, order, kind);
         float spinOut = (1.0 - uGate) * uGate * 2.4;
         discPos.xz = rotate2(spinOut * (0.8 + seed)) * discPos.xz;
-        float discFade = step(seed, 0.60) * (0.28 + 0.55 * pow(fract(seed * 19.7), 2.0));
+        float armAngle = atan(discPos.z, discPos.x);
+        float armWave = 0.62 + 0.38 * sin(armAngle * 3.0 - order * 8.0 + uTime * 0.55);
+        float pulseRing = 0.80 + 0.20 * sin(uTime * 1.9 - order * 7.0);
+        float discFade = step(seed, 0.60) * (0.28 + 0.58 * pow(fract(seed * 19.7), 2.0)) * armWave * pulseRing;
         point = mix(point, discPos, uGate);
         intensity = mix(intensity, discFade * flicker * (0.85 + 0.15 * sin(uTime * 1.4 + order * 18.0)), uGate);
         size = mix(size, mix(0.85, 2.05, fract(seed * 53.1)), uGate);
       }
     } else if (kind < 1.5) {
+      float ribbonReveal = reveal(${cue.gold.toFixed(2)}, 1.12, order, 0.34);
       float ribbonFlow = 0.76 + 0.44 * pow(0.5 + 0.5 * sin(order * 24.0 - uTime * 2.1), 2.4);
-      intensity = reveal(${cue.gold.toFixed(2)}, 1.12, order, 0.34) * (0.66 + 0.16 * flicker) * 1.32 * ribbonFlow;
-      size *= 1.0 + 0.16 * (ribbonFlow - 0.76);
+      float headOrder = (uIntro - ${cue.gold.toFixed(2)}) / 1.24;
+      float comet = exp(-pow(order - headOrder, 2.0) * 360.0) *
+        smoothstep(${(cue.gold - 0.05).toFixed(2)}, ${(cue.gold + 0.18).toFixed(2)}, uIntro) *
+        (1.0 - smoothstep(${(cue.gold + 1.22).toFixed(2)}, ${(cue.gold + 1.65).toFixed(2)}, uIntro));
+      intensity = ribbonReveal * (0.66 + 0.16 * flicker) * 1.32 * ribbonFlow + comet * 1.35;
+      size *= (1.0 + 0.16 * (ribbonFlow - 0.76)) * (1.0 + comet * 1.05);
+      tint += vec3(0.42, 0.38, 0.26) * comet;
+      vStarGlint = max(vStarGlint, comet * 0.85);
       point.xz *= 1.0 + 0.007 * sin(uTime * 1.2 + order * 37.0);
       if (uGate > 0.001) {
         vec3 discPos = gateDiscPosition(seed, order, kind);
@@ -125,23 +137,33 @@ const vertexShader = /* glsl */ `
       }
     } else if (kind < 2.5) {
       float pulse = 0.52 + 0.48 * pow(0.5 + 0.5 * sin(uTime * 2.2 + 22.0 * order), 2.0);
-      intensity = reveal(${cue.blue.toFixed(2)}, 0.52, order, 0.35) * pulse * 1.12;
+      float bulbReveal = reveal(${cue.blue.toFixed(2)}, 0.52, order, 0.35);
+      float pop = bulbReveal * (1.0 - bulbReveal) * 4.0;
+      intensity = bulbReveal * pulse * 1.12 * (1.0 + 0.65 * pop);
+      size *= 1.0 + 0.45 * pop;
       if (size > 3.2) {
-        vStarGlint = 0.58 + 0.44 * pulse;
+        vStarGlint = 0.58 + 0.44 * pulse + 0.65 * pop;
+      } else {
+        vStarGlint = max(vStarGlint, 0.55 * pop);
       }
     } else if (kind < 3.5) {
-      intensity = reveal(${cue.ruby.toFixed(2)}, 0.54, order, 0.40) * (0.62 + 0.18 * flicker) * 1.12;
+      float ornReveal = reveal(${cue.ruby.toFixed(2)}, 0.54, order, 0.40);
+      float pop = ornReveal * (1.0 - ornReveal) * 4.0;
+      intensity = ornReveal * (0.62 + 0.18 * flicker) * 1.12 * (1.0 + 0.55 * pop);
+      size *= 1.0 + 0.35 * pop;
     } else if (kind < 4.5) {
       intensity = reveal(${cue.copper.toFixed(2)}, 0.48, order, 0.38) * 0.78 * flicker;
     } else if (kind < 5.5) {
       float star = reveal(${cue.star.toFixed(2)} + 0.15, 0.60, order, 0.55);
+      float starPop = star * (1.0 - star) * 4.0;
       point.xz = rotate2(-uStarYaw) * point.xz;
       point.y = STAR_Y + (point.y - STAR_Y) * (0.58 + star * 0.42);
-      intensity = star * (0.52 + 0.18 * flicker);
+      intensity = star * (0.52 + 0.18 * flicker) * (1.0 + 0.55 * starPop);
+      size *= 1.0 + 0.32 * starPop;
       if (uGate > 0.001) {
         vec3 seedStar = vec3(point.x * 0.44, -0.35 + (point.y - STAR_Y) * 0.44 + 0.06 * sin(uTime * 1.6), point.z * 0.44);
         point = mix(point, seedStar, uGate);
-        intensity = mix(intensity, (0.52 + 0.18 * sin(uTime * 2.2 + seed * 12.0)) * flicker, uGate);
+        intensity = mix(intensity, (0.56 + 0.20 * sin(uTime * 2.2 + seed * 12.0)) * flicker, uGate);
         size = mix(size, mix(1.05, 1.95, seed), uGate);
       }
     } else if (kind < 6.5) {
@@ -150,12 +172,13 @@ const vertexShader = /* glsl */ `
       float introIntensity = smoothstep(0.0, 0.11, introRing) * pow(1.0 - introRing, 1.37) * 0.80 * flicker;
       vec3 introPt = vec3(point.x * introRadius, point.y + STAR_Y - 0.16 + introRing * 0.24, point.z * introRadius);
 
-      float launchRing = uLaunchWave >= 0.0 ? clamp((uLaunchWave - 0.12 * order) / 1.25, 0.0, 1.0) : 0.0;
-      float launchRadius = 0.25 + 5.6 * (1.0 - pow(1.0 - launchRing, 2.4));
+      float waveLag = order > 0.5 ? 0.22 : 0.0;
+      float launchRing = uLaunchWave >= 0.0 ? clamp((uLaunchWave - waveLag - 0.10 * fract(order * 2.0)) / 1.25, 0.0, 1.0) : 0.0;
+      float launchRadius = 0.25 + (order > 0.5 ? 4.4 : 6.4) * (1.0 - pow(1.0 - launchRing, 2.4));
       float launchIntensity = uLaunchWave >= 0.0
-        ? smoothstep(0.0, 0.08, launchRing) * pow(1.0 - launchRing, 1.55) * 0.92 * flicker
+        ? smoothstep(0.0, 0.08, launchRing) * pow(1.0 - launchRing, 1.55) * (order > 0.5 ? 0.72 : 0.96) * flicker
         : 0.0;
-      vec3 launchPt = vec3(point.x * launchRadius, point.y - 0.35 + launchRing * 0.45, point.z * launchRadius);
+      vec3 launchPt = vec3(point.x * launchRadius, point.y - 0.35 + launchRing * 0.48, point.z * launchRadius);
 
       if (launchIntensity > introIntensity) {
         point = launchPt;
@@ -556,11 +579,19 @@ export function createTreeSystem(scene, theme) {
       groundUniforms.uGroundAlpha.value = introReveal * gateFade * burstFade;
       groundGlow.visible = groundUniforms.uGroundAlpha.value > 0.002;
       const starReveal = THREE.MathUtils.smoothstep(intro, cue.star + 0.25, cue.star + 1.35);
-      haloUniforms.uHaloAlpha.value = starReveal * gateFade * burstFade;
-      starHalo.visible = haloUniforms.uHaloAlpha.value > 0.002;
-      if (starHalo.visible) starHalo.quaternion.copy(camera.quaternion);
       const pulse = pulseStart < 0 ? -1 : (time - pulseStart) / 1.72;
-      uniforms.uPulse.value = pulse >= 0 && pulse < 1 ? -3.9 + pulse * 8.1 : -5;
+      const pulseY = pulse >= 0 && pulse < 1 ? -3.9 + pulse * 8.1 : -5;
+      uniforms.uPulse.value = pulseY;
+      const pulseAtStar = pulseY > -4 ? Math.exp(-(((pulseY - STAR_Y) / 0.85) ** 2)) : 0;
+      const launchSurge = waveElapsed >= 0 ? Math.exp(-waveElapsed * 3.2) * 0.45 : 0;
+      const gateSeedAlpha = gate * (0.68 + 0.14 * Math.sin(time * 2.0));
+      haloUniforms.uHaloAlpha.value = Math.min(1.25, Math.max(starReveal * gateFade, gateSeedAlpha) * burstFade * (1 + 0.65 * pulseAtStar) + launchSurge);
+      starHalo.visible = haloUniforms.uHaloAlpha.value > 0.002;
+      if (starHalo.visible) {
+        starHalo.position.y = THREE.MathUtils.lerp(STAR_Y, -0.35 + 0.06 * Math.sin(time * 1.6), gate);
+        starHalo.scale.setScalar(THREE.MathUtils.lerp(1.0 + 0.32 * pulseAtStar + launchSurge * 0.5, 0.58, gate));
+        starHalo.quaternion.copy(camera.quaternion);
+      }
     },
     dispose() {
       scene.remove(coreCone, groundGlow, starHalo, points, trails, starCollider, canopyCollider);

@@ -82,7 +82,8 @@ const activePointers = new Set();
 const clickDistance = 6;
 const anchorDistance = 19;
 const startedAt = performance.now();
-const GATE_TRANSITION_DURATION = 1.65;
+const GATE_TRANSITION_DURATION = 2.45;
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 const gateCameraPos = new THREE.Vector3(0, 4.1, 12.2);
 const gateCameraTarget = new THREE.Vector3(0, -0.85, 0);
@@ -112,15 +113,17 @@ let minimalMode = config.minimalOnLoad;
 let starScreenPos = { x: 0, y: 0, visible: false };
 let prevRawYaw = Math.atan2(camera.position.x, camera.position.z);
 let continuousYaw = 0;
+let climaxTriggered = launched;
+let reducedMotion = false;
 let autoplayPending = false;
 let starDiscovered = false;
 let userInteracted = false;
 
 const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 function syncMotionPreference() {
-  const reduced = Boolean(motionQuery?.matches);
-  snow.setReducedMotion(reduced);
-  controls.autoRotateSpeed = reduced ? 0.06 : 0.28;
+  reducedMotion = Boolean(motionQuery?.matches);
+  snow.setReducedMotion(reducedMotion);
+  controls.autoRotateSpeed = reducedMotion ? 0.06 : 0.28;
 }
 syncMotionPreference();
 motionQuery?.addEventListener?.('change', syncMotionPreference);
@@ -342,6 +345,7 @@ function launchExperience() {
   launchAt = time;
   cameraGlideDone = false;
   introSeeking = false;
+  climaxTriggered = false;
   introTime = 0.75;
   tree.startLaunchWave(time);
   overlay.setWaiting(false);
@@ -367,6 +371,7 @@ function seekIntro(seconds) {
   }
   introTime = THREE.MathUtils.clamp(seconds, 0, INTRO_END);
   introSeeking = true;
+  climaxTriggered = introTime >= 14.15;
   nextPulse = introTime === INTRO_END ? time + PULSE_INTERVAL : Infinity;
   tree.resetEffects();
   render(true);
@@ -468,6 +473,7 @@ canvas.addEventListener('lostpointercapture', endPointer);
 controls.addEventListener('end', () => { rotateAfter = time + 0.8; });
 
 const glideTarget = new THREE.Vector3();
+const glideOffset = new THREE.Vector3();
 
 function animate(timestamp) {
   const cw = app.clientWidth;
@@ -487,12 +493,25 @@ function animate(timestamp) {
       introTime = Math.min(0.75 + sinceLaunch, INTRO_END);
       if (introTime === INTRO_END) nextPulse = time + PULSE_INTERVAL;
     }
+    if (!introSeeking && !climaxTriggered && introTime >= 14.15) {
+      climaxTriggered = true;
+      if (tree.burst.state === 'idle') {
+        tree.startPulse(time);
+        nextPulse = time + PULSE_INTERVAL;
+      }
+      aurora.spawnMeteor(0.18, 0.78, time);
+    }
     if (!cameraGlideDone) {
       const glideT = Math.min(1, sinceLaunch / GATE_TRANSITION_DURATION);
       const eased = easeOutCubic(glideT);
-      gateBlend = 1 - easeOutCubic(Math.min(1, sinceLaunch / 1.35));
+      gateBlend = 1 - easeOutCubic(Math.min(1, sinceLaunch / 1.45));
       camera.position.lerpVectors(gateCameraPos, treeCameraPos, eased);
       glideTarget.lerpVectors(gateCameraTarget, treeCameraTarget, eased);
+      if (!reducedMotion) {
+        const arcAngle = 0.46 * Math.sin(glideT * Math.PI);
+        glideOffset.copy(camera.position).sub(glideTarget).applyAxisAngle(Y_AXIS, arcAngle);
+        camera.position.copy(glideTarget).add(glideOffset);
+      }
       camera.lookAt(glideTarget);
       if (glideT >= 1) {
         gateBlend = 0;

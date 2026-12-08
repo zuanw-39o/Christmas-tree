@@ -82,7 +82,7 @@ const activePointers = new Set();
 const clickDistance = 6;
 const anchorDistance = 19;
 const startedAt = performance.now();
-const GATE_TRANSITION_DURATION = 2.45;
+const GATE_TRANSITION_DURATION = 3.3;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 const gateCameraPos = new THREE.Vector3(0, 4.1, 12.2);
@@ -132,8 +132,23 @@ overlay.setMinimal(minimalMode);
 overlay.setWaiting(!launched);
 controls.enabled = launched;
 
-function easeOutCubic(t) {
-  return 1 - (1 - t) ** 3;
+function smoothstep01(t) {
+  return t * t * (3 - 2 * t);
+}
+
+function easeInOutGlide(t) {
+  const u = 1 - (1 - t) ** 1.25;
+  return smoothstep01(u);
+}
+
+function computeGlideOrbitAngle(glideT) {
+  const autoOmega = -(Math.PI * 2 / 60) * controls.autoRotateSpeed;
+  const t2 = glideT * glideT;
+  const t3 = t2 * glideT;
+  const cruiseAngle = GATE_TRANSITION_DURATION * autoOmega * (t3 - 0.5 * t3 * glideT);
+  const sweepTotal = reducedMotion ? 0 : -0.34;
+  const sweepCurve = t3 * (20 - 45 * glideT + 36 * t2 - 10 * t3);
+  return cruiseAngle + sweepTotal * sweepCurve;
 }
 
 function project(point) {
@@ -503,22 +518,20 @@ function animate(timestamp) {
     }
     if (!cameraGlideDone) {
       const glideT = Math.min(1, sinceLaunch / GATE_TRANSITION_DURATION);
-      const eased = easeOutCubic(glideT);
-      gateBlend = 1 - easeOutCubic(Math.min(1, sinceLaunch / 1.45));
+      const eased = easeInOutGlide(glideT);
+      gateBlend = 1 - smoothstep01(Math.min(1, sinceLaunch / 1.45));
       camera.position.lerpVectors(gateCameraPos, treeCameraPos, eased);
       glideTarget.lerpVectors(gateCameraTarget, treeCameraTarget, eased);
-      if (!reducedMotion) {
-        const arcAngle = 0.46 * Math.sin(glideT * Math.PI);
-        glideOffset.copy(camera.position).sub(glideTarget).applyAxisAngle(Y_AXIS, arcAngle);
-        camera.position.copy(glideTarget).add(glideOffset);
-      }
+      const orbitAngle = computeGlideOrbitAngle(glideT);
+      glideOffset.copy(camera.position).sub(glideTarget).applyAxisAngle(Y_AXIS, orbitAngle);
+      camera.position.copy(glideTarget).add(glideOffset);
       camera.lookAt(glideTarget);
       if (glideT >= 1) {
         gateBlend = 0;
         cameraGlideDone = true;
         controls.target.copy(treeCameraTarget);
         controls.enabled = true;
-        rotateAfter = time + 0.4;
+        rotateAfter = time;
         controls.update(0);
       }
     } else {

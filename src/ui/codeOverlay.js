@@ -50,21 +50,25 @@ export function createCodeOverlay(
   if (theme.gateGlow) container.style.setProperty('--gate-glow', theme.gateGlow);
   if (theme.gateBg) container.style.setProperty('--gate-bg', theme.gateBg);
 
-function renderClauses(node, text) {
-  node.textContent = '';
-  const parts = String(text ?? '').split(/(?<=[，。、；！？])/);
-  if (parts.length <= 1) {
-    node.textContent = text;
-    return;
+  // Avoid regex lookbehind (?<=...) so Safari < 16.4 does not throw SyntaxError on parse.
+  const splitClauses = (text) =>
+    String(text ?? '').match(/[^，。、；！？]+[，。、；！？]?|[，。、；！？]/g) ?? [];
+
+  function renderClauses(node, text) {
+    node.textContent = '';
+    const parts = splitClauses(text);
+    if (parts.length <= 1) {
+      node.textContent = text;
+      return;
+    }
+    for (const part of parts) {
+      if (!part) continue;
+      const span = document.createElement('span');
+      span.className = 'phrase-clause';
+      span.textContent = part;
+      node.append(span);
+    }
   }
-  for (const part of parts) {
-    if (!part) continue;
-    const span = document.createElement('span');
-    span.className = 'phrase-clause';
-    span.textContent = part;
-    node.append(span);
-  }
-}
 
   function renderBurstWish(node, text) {
     const raw = String(text ?? '').trim();
@@ -78,7 +82,7 @@ function renderClauses(node, text) {
       subNode.hidden = true;
       return;
     }
-    const parts = raw.split(/(?<=[，。、；！？])/).map((s) => s.trim()).filter(Boolean);
+    const parts = splitClauses(raw).map((s) => s.trim()).filter(Boolean);
     let mainText = raw;
     let subText = '';
     if (parts.length >= 3) {
@@ -178,6 +182,7 @@ function renderClauses(node, text) {
   const wishNode = overlay.querySelector('.burst-wish');
   const hintNode = overlay.querySelector('.interaction-hint');
   const gate = overlay.querySelector('.intro-gate');
+  const controls = overlay.querySelector('.noel-controls');
   const gateRecipient = overlay.querySelector('.gate-recipient');
   const gateTitle = overlay.querySelector('.gate-title');
   const gateButton = overlay.querySelector('.gate-button');
@@ -200,8 +205,10 @@ function renderClauses(node, text) {
   }
   if (showGate) {
     container.classList.add('is-waiting');
+    controls.inert = true;
   } else {
     gate.setAttribute('aria-hidden', 'true');
+    gate.inert = true;
   }
 
   const feedback = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -236,6 +243,8 @@ function renderClauses(node, text) {
     setWaiting(waiting) {
       container.classList.toggle('is-waiting', waiting);
       gate.setAttribute('aria-hidden', String(!waiting));
+      gate.inert = !waiting;
+      controls.inert = waiting;
     },
     setMinimal(active) {
       container.classList.toggle('is-minimal', active);

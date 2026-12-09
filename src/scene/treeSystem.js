@@ -567,8 +567,8 @@ const vertexShader = /* glsl */ `
       }
     }
     float portraitLift = mix(1.0, 1.06, smoothstep(1.0, 0.5, uViewportAspect));
-    float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.55, 1.45) * portraitLift;
-    float maxPoint = uTrail > 0.5 ? 20.0 * uDpr : 8.8 * uDpr;
+    float perspectiveScale = clamp(13.5 / max(1.0, -mv.z), 0.42, 2.35) * portraitLift;
+    float maxPoint = uTrail > 0.5 ? 20.0 * uDpr : 13.5 * uDpr;
     gl_PointSize = min(size * uDpr * perspectiveScale, maxPoint);
   }
 `;

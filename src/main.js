@@ -40,7 +40,7 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.enablePan = false;
-controls.zoomSpeed = 0.85;
+controls.enableZoom = false;
 controls.autoRotateSpeed = 0.28;
 controls.minPolarAngle = Math.PI * 0.31;
 controls.maxPolarAngle = Math.PI * 0.58;
@@ -79,10 +79,13 @@ const projected = new THREE.Vector3();
 const raycaster = new THREE.Raycaster();
 const rayPointer = new THREE.Vector2();
 const activePointers = new Set();
+const pointerPositions = new Map();
 const clickDistance = 6;
 const anchorDistance = 19;
 const startedAt = performance.now();
 const GATE_TRANSITION_DURATION = 3.3;
+const WHEEL_ZOOM_SENSITIVITY = 0.0018;
+const PINCH_ZOOM_GAIN = 1.45;
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 
 const gateCameraPos = new THREE.Vector3(0, 4.1, 12.2);
@@ -93,7 +96,10 @@ const treeCameraTarget = new THREE.Vector3(0, -0.05, 0);
 let bounds;
 let lastWidth = 0;
 let lastHeight = 0;
+let lastDpr = 0;
 let distance = 13.6;
+let zoomTarget = 13.6;
+let lastPinchDist = 0;
 let pointer = null;
 let pointerDirty = false;
 let lastHoverAt = -1;
@@ -262,12 +268,15 @@ function resize() {
   const nextBounds = app.getBoundingClientRect();
   const { width, height } = nextBounds;
   if (!width || !height) return;
+  const rawDpr = window.devicePixelRatio || 1;
+  const unchanged = width === lastWidth && height === lastHeight && rawDpr === lastDpr;
   bounds = nextBounds;
+  if (unchanged) return;
   lastWidth = width;
   lastHeight = height;
+  lastDpr = rawDpr;
   const aspect = width / height;
   const wide = width >= 820 && aspect >= 1.05;
-  const rawDpr = window.devicePixelRatio || 1;
   const renderDpr = width <= 600 ? Math.min(rawDpr, 2.0) : Math.min(rawDpr, 1.5);
   const uiDpr = Math.min(rawDpr, 2.0);
   const targetY = wide ? -0.05 : -1.18;
@@ -279,19 +288,26 @@ function resize() {
   gateCameraTarget.set(0, wide ? -0.85 : -0.55, 0);
   gateCameraPos.set(0, wide ? 4.1 : 4.5, wide ? 12.2 : Math.max(13.6, 6.9 / aspect));
 
+  controls.minDistance = wide ? 4.2 : Math.max(4.6, 2.3 / aspect);
+  controls.maxDistance = Math.max(36, nextDistance * (wide ? 2.5 : 2.3));
+
   if (!launched) {
     distance = nextDistance;
+    zoomTarget = nextDistance;
     controls.target.copy(treeCameraTarget);
     applyGateCamera();
   } else {
     camera.position.y += targetY - controls.target.y;
     controls.target.y = targetY;
     camera.position.sub(controls.target).multiplyScalar(nextDistance / distance).add(controls.target);
+    zoomTarget = THREE.MathUtils.clamp(
+      zoomTarget * (nextDistance / distance),
+      controls.minDistance,
+      controls.maxDistance,
+    );
     distance = nextDistance;
   }
 
-  controls.minDistance = wide ? 8.8 : Math.max(10.5, 5.2 / aspect);
-  controls.maxDistance = Math.max(27, nextDistance * 1.5);
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
   if (launched && cameraGlideDone) controls.update(0);
@@ -382,6 +398,7 @@ function seekIntro(seconds) {
     controls.enabled = true;
     camera.position.copy(treeCameraPos);
     controls.target.copy(treeCameraTarget);
+    zoomTarget = camera.position.distanceTo(controls.target);
     controls.update(0);
     overlay.setWaiting(false);
   }
@@ -423,16 +440,34 @@ function movedTooFar(event) {
   return Math.hypot(event.clientX - press.x, event.clientY - press.y) >= clickDistance;
 }
 
-canvas.addEventListener('wheel', () => {
-  if (!launched) return;
+canvas.addEventListener('wheel', (event) => {
+  if (!launched || !cameraGlideDone) return;
+  event.preventDefault();
+  let delta = event.deltaY;
+  if (event.deltaMode === 1) delta *= 16;
+  else if (event.deltaMode === 2) delta *= 120;
+  delta = THREE.MathUtils.clamp(delta, -240, 240);
+  zoomTarget = THREE.MathUtils.clamp(
+    zoomTarget * Math.exp(delta * WHEEL_ZOOM_SENSITIVITY),
+    controls.minDistance,
+    controls.maxDistance,
+  );
   userInteracted = true;
   zoomingUntil = time + 0.25;
   overlay.setHover(null, bounds?.width || 1, bounds?.height || 1);
-}, { passive: true });
+}, { passive: false });
 
 canvas.addEventListener('pointerdown', (event) => {
   if (!launched || !cameraGlideDone) return;
   activePointers.add(event.pointerId);
+  pointerPositions.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (pointerPositions.size === 2) {
+    const [a, b] = pointerPositions.values();
+    lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+    userInteracted = true;
+  } else {
+    lastPinchDist = 0;
+  }
   rememberPointer(event);
   if (activePointers.size === 1 && event.button === 0 && event.isPrimary) {
     press = { id: event.pointerId, x: event.clientX, y: event.clientY, touch: event.pointerType === 'touch' };
@@ -444,6 +479,24 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 window.addEventListener('pointermove', (event) => {
+  if (pointerPositions.has(event.pointerId)) {
+    pointerPositions.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointerPositions.size === 2) {
+      const [a, b] = pointerPositions.values();
+      const pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (lastPinchDist > 4 && pinchDist > 4) {
+        const ratio = lastPinchDist / pinchDist;
+        zoomTarget = THREE.MathUtils.clamp(
+          zoomTarget * Math.pow(ratio, PINCH_ZOOM_GAIN),
+          controls.minDistance,
+          controls.maxDistance,
+        );
+        zoomingUntil = time + 0.25;
+        userInteracted = true;
+      }
+      lastPinchDist = pinchDist;
+    }
+  }
   if (press?.id === event.pointerId && movedTooFar(event)) {
     press = null;
     userInteracted = true;
@@ -460,6 +513,8 @@ canvas.addEventListener('pointerleave', () => {
 
 function endPointer(event) {
   if (!activePointers.delete(event.pointerId)) return;
+  pointerPositions.delete(event.pointerId);
+  if (pointerPositions.size < 2) lastPinchDist = 0;
   rotateAfter = time + 0.8;
   if (press?.id === event.pointerId) {
     lastClick = event.type === 'pointerup' && !movedTooFar(event);
@@ -490,11 +545,12 @@ controls.addEventListener('end', () => { rotateAfter = time + 0.8; });
 
 const glideTarget = new THREE.Vector3();
 const glideOffset = new THREE.Vector3();
+const zoomOffset = new THREE.Vector3();
 
 function animate(timestamp) {
   const cw = app.clientWidth;
   const ch = app.clientHeight;
-  if (cw > 0 && ch > 0 && (Math.abs(cw - lastWidth) > 0.5 || Math.abs(ch - lastHeight) > 0.5)) {
+  if (cw > 0 && ch > 0 && (Math.abs(cw - Math.round(lastWidth)) >= 1 || Math.abs(ch - Math.round(lastHeight)) >= 1)) {
     resize();
   }
   const previousTime = time;
@@ -531,6 +587,7 @@ function animate(timestamp) {
         gateBlend = 0;
         cameraGlideDone = true;
         controls.target.copy(treeCameraTarget);
+        zoomTarget = camera.position.distanceTo(controls.target);
         controls.enabled = true;
         rotateAfter = time;
         controls.update(0);
@@ -544,7 +601,19 @@ function animate(timestamp) {
       const baseRotateSpeed = reducedMotion ? 0.06 : 0.28;
       controls.autoRotateSpeed = tree.burst.state !== 'idle' ? baseRotateSpeed * 0.42 : baseRotateSpeed;
       controls.autoRotate = !activePointers.size && time >= rotateAfter;
-      controls.update(Math.min(time - previousTime, 0.05));
+      const frameDt = Math.min(time - previousTime, 0.05);
+      controls.update(frameDt);
+      zoomOffset.copy(camera.position).sub(controls.target);
+      const currentDist = zoomOffset.length();
+      if (currentDist > 0.001) {
+        const clampedTarget = THREE.MathUtils.clamp(zoomTarget, controls.minDistance, controls.maxDistance);
+        const zoomAlpha = reducedMotion ? 1 : 1 - Math.exp(-11 * frameDt);
+        const nextDist = Math.abs(clampedTarget - currentDist) < 0.001
+          ? clampedTarget
+          : THREE.MathUtils.lerp(currentDist, clampedTarget, zoomAlpha);
+        zoomOffset.multiplyScalar(nextDist / currentDist);
+        camera.position.copy(controls.target).add(zoomOffset);
+      }
     }
   }
 

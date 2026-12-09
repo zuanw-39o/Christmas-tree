@@ -91,15 +91,15 @@ const fragmentShader = /* glsl */ `
     for (int i = 0; i < 6; i++) {
       vec4 m = uUserMeteors[i];
       float elapsed = time - m.z;
-      if (m.z < -1.0 || elapsed < 0.0 || elapsed > 1.05) continue;
-      float progress = elapsed / 1.05;
+      if (m.z < -1.0 || elapsed < 0.0 || elapsed > 1.425) continue;
+      float progress = elapsed / 1.425;
       float side = m.w >= 0.0 ? 1.0 : -1.0;
       float slopeVar = fract(abs(m.w) * 13.7);
       vec2 dir = normalize(vec2(side * mix(0.78, 0.94, slopeVar), -mix(0.36, 0.56, slopeVar)));
-      float travel = 0.28;
+      float travel = 0.38;
       vec2 origin = m.xy;
       vec2 head = origin + dir * (progress * travel);
-      vec2 tail = origin + dir * max(0.0, (progress - 0.36) * travel);
+      vec2 tail = origin + dir * max(0.0, (progress - 0.58) * travel);
 
       vec2 p = vec2((uv.x - head.x) * uAspect, uv.y - head.y);
       vec2 seg = vec2((tail.x - head.x) * uAspect, tail.y - head.y);
@@ -107,15 +107,16 @@ const fragmentShader = /* glsl */ `
       float t = clamp(dot(p, seg) / (segLen * segLen), 0.0, 1.0);
       float dist = length(p - seg * t);
 
-      float thickness = mix(0.0024, 0.0005, t);
+      float thickness = mix(0.0034, 0.0007, t);
       float line = exp(-dist * dist / (thickness * thickness));
-      float headGlow = exp(-dot(p, p) / 0.000024);
-      float fade = sin(progress * 3.1415926) * pow(1.0 - t, 1.8);
+      float haloLine = exp(-dist * dist / ((thickness * 2.8) * (thickness * 2.8))) * 0.38;
+      float headGlow = exp(-dot(p, p) / 0.000055) * 1.65 + exp(-dot(p, p) / 0.00024) * 0.45;
+      float fade = smoothstep(0.0, 0.14, progress) * (1.0 - smoothstep(0.68, 1.0, progress)) * pow(1.0 - t, 1.25);
 
       vec2 tapDelta = vec2((uv.x - origin.x) * uAspect, uv.y - origin.y);
-      float tapSpark = exp(-dot(tapDelta, tapDelta) / 0.00008) * exp(-elapsed * 8.5) * 0.72;
-      vec3 meteorColor = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.92, 0.76), 0.35);
-      acc += meteorColor * ((line * 0.65 + headGlow * 0.95) * fade + tapSpark) * skyMask;
+      float tapSpark = exp(-dot(tapDelta, tapDelta) / 0.00012) * exp(-elapsed * 7.0) * 1.15;
+      vec3 meteorColor = mix(vec3(0.86, 0.94, 1.0), vec3(1.0, 0.93, 0.78), 0.35);
+      acc += meteorColor * ((line * 1.45 + haloLine + headGlow) * fade + tapSpark) * skyMask;
     }
     return acc;
   }

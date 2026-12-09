@@ -187,6 +187,50 @@ export const RECIPIENTS = Object.freeze({
   e: { theme: 'emerald' },
 });
 
+const PRIVATE_PRESETS = Object.freeze({
+  '18dc1b01': ['rose', '47bf82c0'],
+  '340ca71c': ['rose', 'a811709e'],
+  '5a29976f': ['rose', '6a2196f5e56a'],
+  '50455e2e': ['classic', 'a8e2ed73'],
+  '4c636cf6': ['lavender', 'a9f50f014e31'],
+  'a4a9781f': ['mint', '65cc02aefba1'],
+  '1fbbcfe1': ['classic', 'ffdaf2ad'],
+});
+
+function hashPresetKey(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16).padStart(8, '0');
+}
+
+function decodePresetText(encoded, salt) {
+  if (!encoded) return '';
+  let state = (parseInt(hashPresetKey(`${salt}:noel`), 16) || 1) >>> 0;
+  let out = '';
+  for (let i = 0; i < encoded.length; i += 4) {
+    state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+    const mask = (state >>> 16) & 0xffff;
+    out += String.fromCharCode(parseInt(encoded.slice(i, i + 4), 16) ^ mask);
+  }
+  return out;
+}
+
+function lookupPreset(forKey) {
+  if (!forKey) return null;
+  if (Object.prototype.hasOwnProperty.call(RECIPIENTS, forKey)) {
+    return RECIPIENTS[forKey];
+  }
+  const hashed = hashPresetKey(forKey);
+  if (Object.prototype.hasOwnProperty.call(PRIVATE_PRESETS, hashed)) {
+    const [theme, encodedRecipient] = PRIVATE_PRESETS[hashed];
+    return { theme, recipient: decodePresetText(encodedRecipient, forKey) };
+  }
+  return null;
+}
+
 function parseHexToRgb(hex) {
   if (typeof hex !== 'string') return null;
   const cleaned = hex.trim().replace(/^#/, '');
@@ -201,9 +245,7 @@ function parseHexToRgb(hex) {
 export function resolveConfig() {
   const params = new URLSearchParams(window.location.search);
   const forKey = params.get('for')?.trim().toLowerCase();
-  const preset = forKey && Object.prototype.hasOwnProperty.call(RECIPIENTS, forKey)
-    ? RECIPIENTS[forKey]
-    : null;
+  const preset = lookupPreset(forKey);
 
   const themeKey = (params.get('theme') ?? preset?.theme ?? DEFAULT_CONFIG.theme).trim().toLowerCase();
   const resolvedThemeName = Object.prototype.hasOwnProperty.call(THEMES, themeKey)

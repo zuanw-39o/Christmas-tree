@@ -16,7 +16,7 @@ import { createCodeOverlay } from './ui/codeOverlay.js';
 import './style.css';
 
 const config = resolveConfig();
-const titleTarget = config.recipient ? `To ${config.recipient}` : 'Merry Christmas';
+const titleTarget = config.recipient ? `To：${config.recipient}` : 'Merry Christmas';
 document.title = config.signature ? `${titleTarget} · ${config.signature}` : titleTarget;
 const app = document.querySelector('#app');
 const renderer = new THREE.WebGLRenderer({

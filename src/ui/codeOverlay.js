@@ -153,6 +153,7 @@ export function createCodeOverlay(
       <button type="button" class="gate-button">点亮</button>
       <p class="gate-hint">打开声音，效果更好</p>
     </section>
+    <p class="noel-recipient" aria-label="致收礼人" aria-hidden="true"></p>
     <footer class="noel-signature" aria-label="署名"></footer>
   `;
 
@@ -184,13 +185,17 @@ export function createCodeOverlay(
   const gate = overlay.querySelector('.intro-gate');
   const controls = overlay.querySelector('.noel-controls');
   const gateRecipient = overlay.querySelector('.gate-recipient');
+  const sceneRecipient = overlay.querySelector('.noel-recipient');
   const gateTitle = overlay.querySelector('.gate-title');
   const gateButton = overlay.querySelector('.gate-button');
 
   if (recipient) {
-    gateRecipient.textContent = `To ${recipient}`;
+    const recipientText = `To：${recipient}`;
+    gateRecipient.textContent = recipientText;
     gateRecipient.removeAttribute('aria-hidden');
     gateRecipient.classList.add('is-visible');
+    sceneRecipient.textContent = recipientText;
+    sceneRecipient.classList.add('is-visible');
   }
   renderClauses(gateTitle, gateHeadline);
   gateButton.textContent = gateButtonText;
@@ -227,6 +232,14 @@ export function createCodeOverlay(
   container.append(feedback, overlay);
 
   let shownLines = 0;
+  let isWaiting = showGate;
+  let isMinimal = true;
+
+  function syncSceneRecipientA11y() {
+    if (!recipient) return;
+    sceneRecipient.setAttribute('aria-hidden', String(isWaiting || !isMinimal));
+  }
+  syncSceneRecipientA11y();
 
   return {
     setIntro(intro, immediate = false) {
@@ -241,16 +254,20 @@ export function createCodeOverlay(
       shownLines = count;
     },
     setWaiting(waiting) {
+      isWaiting = waiting;
       container.classList.toggle('is-waiting', waiting);
       gate.setAttribute('aria-hidden', String(!waiting));
       gate.inert = !waiting;
       controls.inert = waiting;
+      syncSceneRecipientA11y();
     },
     setMinimal(active) {
+      isMinimal = active;
       container.classList.toggle('is-minimal', active);
       panel.setAttribute('aria-hidden', String(active));
       minimalButton.setAttribute('aria-pressed', String(!active));
       minimalButton.title = active ? '查看 noel.js 代码' : '收起代码';
+      syncSceneRecipientA11y();
     },
     setMusic(playing) {
       musicButton.setAttribute('aria-pressed', String(playing));

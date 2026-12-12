@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cue } from '../introTimeline.js';
+import { cue, PEAK_INTRO } from '../introTimeline.js';
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -19,6 +19,9 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uAuroraLower;
   uniform vec3 uAuroraMiddle;
   uniform vec3 uAuroraUpper;
+  #ifdef RIDGE_MIST
+    uniform vec3 uRidgeMist;
+  #endif
   uniform vec4 uUserMeteors[6];
   varying vec2 vUv;
 
@@ -159,7 +162,7 @@ const fragmentShader = /* glsl */ `
     vec3 col = vec3(0.00060, 0.00122, 0.00304) + vec3(0.0025, 0.0060, 0.014) * horizon * 0.66;
     float night = max(smoothstep(0.0, 1.05, uIntro), uGate * 0.86);
     float auroraPre = smoothstep(${cue.aurora.toFixed(2)}, ${(cue.aurora + 2.2).toFixed(2)}, uIntro) * 0.56;
-    float auroraClimax = smoothstep(13.70, 15.05, uIntro) * 0.44;
+    float auroraClimax = smoothstep(13.70, ${PEAK_INTRO.toFixed(2)}, uIntro) * 0.44;
     float skyglow = max(auroraPre + auroraClimax, mix(0.14, 0.28, uGate));
     float starFade = smoothstep(0.14, 0.46, uv.y);
     col += (stars(uv, 63.0, 0.80, 12.5) * 0.21 +
@@ -183,6 +186,20 @@ const fragmentShader = /* glsl */ `
 
     float farRidge = 0.145 + 0.164 * terrain(wide.x + uYaw * 0.14 + 0.9, 2.9) +
       0.047 * smoothstep(0.1, 0.9, abs(wide.x));
+    #ifdef RIDGE_MIST
+      // A shallow bank of mist follows the distant ridge, below the curtains.
+      float height = uv.y - mix(0.24, farRidge, 0.65);
+      float falloff = 1.0 - smoothstep(0.0, 0.13 + 0.15 * mist, height);
+      col += uRidgeMist * falloff * falloff * (0.10 + mist * mist) * skyglow;
+    #endif
+    #ifdef TWILIGHT
+      // Keep the afterglow just above the far ridge and below the tree's crown.
+      float altitude = uv.y - mix(0.24, farRidge, 0.23);
+      float blush = exp(-abs(altitude) * 9.5);
+      float dusk = 1.0 - smoothstep(0.0, 0.34, altitude);
+      vec3 sunset = mix(vec3(0.040, 0.012, 0.080), vec3(0.215, 0.052, 0.018), blush);
+      col += sunset * dusk * skyglow * (0.48 + 0.52 * mist);
+    #endif
     float nearRidge = 0.080 + 0.18 * terrain(wide.x + uYaw * 0.24 + 1.7, 12.5) +
       0.09 * smoothstep(0.18, 0.83, abs(wide.x));
     float floorRidge = 0.054 + 0.13 * terrain(wide.x + uYaw * 0.34 - 0.4, 20.9);
@@ -216,7 +233,14 @@ export function createAuroraBackground(theme = {}) {
     uAuroraUpper: { value: new THREE.Vector3(...(theme.auroraUpper ?? [0.106, 0.055, 0.224])) },
     uUserMeteors: { value: meteorSlots },
   };
+  const defines = {};
+  if (theme.twilight) defines.TWILIGHT = 1;
+  if (theme.ridgeMist) {
+    defines.RIDGE_MIST = 1;
+    uniforms.uRidgeMist = { value: new THREE.Vector3(...theme.ridgeMist) };
+  }
   const material = new THREE.ShaderMaterial({
+    defines,
     uniforms, vertexShader, fragmentShader, depthTest: false, depthWrite: false,
   });
   const geometry = new THREE.PlaneGeometry(2, 2);

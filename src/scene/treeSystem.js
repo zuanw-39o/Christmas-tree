@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BURST_DURATION, burstFrame, cue, STAR_READY } from '../introTimeline.js';
+import { BURST_DURATION, burstFrame, cue, PULSE, STAR_READY } from '../introTimeline.js';
 import { createTreeData, particleKind, STAR_Y } from './treeData.js';
 
 const vertexShader = /* glsl */ `
@@ -10,6 +10,7 @@ const vertexShader = /* glsl */ `
   uniform float uGate;
   uniform float uLaunchWave;
   uniform float uDpr;
+  uniform float uDesktopFill;
   uniform float uBurstTime;
   uniform float uBurstCenterY;
   uniform float uPulse;
@@ -545,6 +546,10 @@ const vertexShader = /* glsl */ `
       float coreOcclusion = mix(1.0, kind < 0.5 ? 0.42 : 0.48, behindCore);
       intensity *= depthShade * coreOcclusion;
       if (kind < 0.5) {
+        // Restore midtone needles on low-density desktop displays only.
+        float fill = uDesktopFill * coreActive * (0.45 + 0.55 * frontness);
+        intensity *= 1.0 + 0.20 * fill;
+        size *= 1.0 + 0.12 * fill;
         tint *= mix(vec3(1.0), mix(vec3(0.74, 0.80, 0.96), vec3(1.06, 1.03, 1.02), frontness), treePhase);
       }
     }
@@ -720,6 +725,7 @@ export function createTreeSystem(scene, theme) {
     uGate: { value: 0 },
     uLaunchWave: { value: -1 },
     uDpr: { value: 1 },
+    uDesktopFill: { value: 0 },
     uBurstTime: { value: -1 },
     uBurstCenterY: { value: -0.05 },
     uPulse: { value: -5 },
@@ -889,10 +895,14 @@ export function createTreeSystem(scene, theme) {
       launchWaveStart = -1;
       burst = burstFrame(-1);
     },
+    get pulseY() {
+      return uniforms.uPulse.value;
+    },
     get burst() {
       return burst;
     },
-    resize(dpr, aspect) {
+    resize(dpr, aspect, desktop) {
+      uniforms.uDesktopFill.value = desktop ? 1 - THREE.MathUtils.smoothstep(dpr, 1, 1.5) : 0;
       uniforms.uDpr.value = dpr;
       uniforms.uViewportAspect.value = aspect;
     },
@@ -922,8 +932,8 @@ export function createTreeSystem(scene, theme) {
       groundUniforms.uGroundAlpha.value = Math.max(introReveal, groundPreGlow) * gateFade * burstFade;
       groundGlow.visible = groundUniforms.uGroundAlpha.value > 0.002;
       const starReveal = THREE.MathUtils.smoothstep(intro, cue.star + 0.25, cue.star + 1.35);
-      const pulse = pulseStart < 0 ? -1 : (time - pulseStart) / 1.72;
-      const pulseY = pulse >= 0 && pulse < 1 ? -3.9 + pulse * 8.1 : -5;
+      const pulse = pulseStart < 0 ? -1 : (time - pulseStart) / PULSE.duration;
+      const pulseY = pulse >= 0 && pulse < 1 ? PULSE.base + pulse * PULSE.span : -5;
       uniforms.uPulse.value = pulseY;
       const pulseAtStar = pulseY > -4 ? Math.exp(-(((pulseY - STAR_Y) / 0.85) ** 2)) : 0;
       const launchSurge = waveElapsed >= 0 ? Math.exp(-waveElapsed * 3.2) * 0.45 : 0;

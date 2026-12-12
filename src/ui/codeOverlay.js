@@ -31,12 +31,33 @@ function highlight(code, line) {
   }
 }
 
+// Avoid regex lookbehind (?<=...) so Safari < 16.4 does not throw SyntaxError on parse.
+const splitClauses = (text) =>
+  String(text ?? '').match(/[^，。、；！？]+[，。、；！？]?|[，。、；！？]/g) ?? [];
+
+export function renderClauses(node, text) {
+  node.textContent = '';
+  const parts = splitClauses(text);
+  if (parts.length <= 1) {
+    node.textContent = text;
+    return;
+  }
+  for (const part of parts) {
+    if (!part) continue;
+    const span = document.createElement('span');
+    span.className = 'phrase-clause';
+    span.textContent = part;
+    node.append(span);
+  }
+}
+
 export function createCodeOverlay(
   container,
   {
     toggleMusic,
     toggleMinimal,
     onLaunch,
+    onStar,
     signature = '',
     recipient = '',
     gateHeadline = '雪落成冬，树亮成星，愿你平安顺遂',
@@ -49,26 +70,6 @@ export function createCodeOverlay(
   if (theme.gateAccent) container.style.setProperty('--gate-accent', theme.gateAccent);
   if (theme.gateGlow) container.style.setProperty('--gate-glow', theme.gateGlow);
   if (theme.gateBg) container.style.setProperty('--gate-bg', theme.gateBg);
-
-  // Avoid regex lookbehind (?<=...) so Safari < 16.4 does not throw SyntaxError on parse.
-  const splitClauses = (text) =>
-    String(text ?? '').match(/[^，。、；！？]+[，。、；！？]?|[，。、；！？]/g) ?? [];
-
-  function renderClauses(node, text) {
-    node.textContent = '';
-    const parts = splitClauses(text);
-    if (parts.length <= 1) {
-      node.textContent = text;
-      return;
-    }
-    for (const part of parts) {
-      if (!part) continue;
-      const span = document.createElement('span');
-      span.className = 'phrase-clause';
-      span.textContent = part;
-      node.append(span);
-    }
-  }
 
   function renderBurstWish(node, text) {
     const raw = String(text ?? '').trim();
@@ -133,12 +134,12 @@ export function createCodeOverlay(
         </svg>
       </button>
     </div>
-    <div class="star-guide" aria-hidden="true">
+    <button type="button" class="star-guide" aria-label="点亮树顶星星，查看祝福" disabled>
       <svg class="star-guide-arrow" viewBox="0 0 98 61">
         <path d="M94 7 C72 0 59 33 33 39 Q18 43 5 37 M16 30 Q10 34 4 37 Q9 41 14 47" />
       </svg>
       <span class="star-guide-tip">点一点</span>
-    </div>
+    </button>
     <div class="burst-wish" aria-live="polite" aria-hidden="true">
       <p class="burst-wish-main"></p>
       <span class="burst-wish-rule" aria-hidden="true"></span>
@@ -180,6 +181,9 @@ export function createCodeOverlay(
   minimalButton.addEventListener('click', toggleMinimal);
 
   const guide = overlay.querySelector('.star-guide');
+  guide.addEventListener('click', onStar);
+  const arrow = guide.querySelector('.star-guide-arrow');
+  const tip = guide.querySelector('.star-guide-tip');
   const wishNode = overlay.querySelector('.burst-wish');
   const hintNode = overlay.querySelector('.interaction-hint');
   const gate = overlay.querySelector('.intro-gate');
@@ -273,9 +277,19 @@ export function createCodeOverlay(
       musicButton.setAttribute('aria-pressed', String(playing));
       musicButton.title = playing ? '关闭音乐' : '开启音乐';
     },
+    // Keep pointer events on OrbitControls. Test the rendered bounds only on tap.
+    hitsGuide(x, y) {
+      if (!guide.classList.contains('is-visible')) return false;
+      return [arrow, tip].some((node) => {
+        const rect = node.getBoundingClientRect();
+        return x >= rect.left - 5 && x <= rect.right + 5 &&
+          y >= rect.top - 5 && y <= rect.bottom + 5;
+      });
+    },
     setStar(position) {
       guide.classList.toggle('is-visible', position.visible);
-      if (position.visible) {
+      if (guide.disabled === position.available) guide.disabled = !position.available;
+      if (position.available) {
         const maxX = Math.max(12, (position.width || window.innerWidth) - 148);
         const maxY = Math.max(64, (position.height || window.innerHeight) - 64);
         const guideX = Math.min(Math.max(12, position.x + 24), maxX);

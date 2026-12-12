@@ -213,6 +213,10 @@ body {
 }
 
 .star-guide {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
   position: absolute;
   top: 0;
   left: 0;
@@ -249,6 +253,12 @@ body {
 .hover-feedback {
   opacity: 0;
   transition: opacity 250ms ease;
+}
+
+.star-guide:focus-visible {
+  outline: 1px solid var(--gate-accent);
+  outline-offset: 4px;
+  opacity: 1;
 }
 
 .star-guide.is-visible {
@@ -595,4 +605,99 @@ body {
   .interaction-hint {
     bottom: max(clamp(26px, 4.4vh, 42px), calc(env(safe-area-inset-bottom) + 20px));
   }
+}
+
+#app.static-card {
+  box-sizing: border-box;
+  display: flex;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 42%, #10213b, #02040a 80%);
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  color: #fff4ed;
+  font-family: var(--font-serif);
+  text-align: center;
+  letter-spacing: 0.1em;
+  overflow-wrap: anywhere;
+}
+
+.static-card article {
+  margin: auto;
+  width: min(100%, 36rem);
+}
+
+.static-card h1 {
+  font-size: clamp(1rem, 3.4vw, 1.38rem);
+  font-weight: 400;
+  line-height: 1.8;
+  text-wrap: balance;
+  margin: 0;
+}
+
+.static-card canvas {
+  width: min(100%, 54vh, 480px);
+  vertical-align: middle;
+}
+
+.card-wish {
+  font-size: clamp(1.05rem, 4vw, 1.4rem);
+  line-height: 1.85;
+  margin: 0.6em auto;
+  text-wrap: balance;
+}
+
+.card-to, .static-card footer {
+  color: #e1ced0;
+  font-size: 0.9rem;
+}
+
+.card-music {
+  margin-top: 24px;
+  background: #ffffff0a;
+  border: 1px solid var(--gate-accent);
+  padding: 12px 28px;
+  border-radius: 30px;
+  font: inherit;
+  font-size: 0.88rem;
+  color: inherit;
+}
+
+@media (max-height: 650px) {
+  #app.static-card {
+    padding-block: 12px;
+  }
+
+  .static-card canvas {
+    width: min(100%, 46vh);
+  }
+
+  .card-to, .card-wish {
+    margin: 6px auto;
+  }
+
+  .card-music {
+    margin-top: 12px;
+  }
+}
+
+.gallery-back {
+  position: fixed;
+  top: max(14px, 3.5vh, env(safe-area-inset-top));
+  left: max(14px, 3.5vw, env(safe-area-inset-left));
+  z-index: 4;
+  color: #e5dfed;
+  background: #05091999;
+  border: 1px solid #fff2;
+  border-radius: 24px;
+  padding: 0 13px;
+  font: 13px/36px var(--font-serif);
+  text-decoration: none;
+  letter-spacing: .08em;
+}
+
+#app.static-card + .gallery-back {
+  top: max(8px, env(safe-area-inset-top));
+}
+
+#app:not(.is-minimal):not(.is-waiting):not(.static-card) + .gallery-back {
+  display: none;
 }

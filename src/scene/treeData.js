@@ -67,6 +67,11 @@ export function createTreeData(theme = {}) {
   const copperRgb = theme.copper ?? [1.0, 0.38, 0.15];
   const starRgb = theme.star ?? [1.38, 1.01, 0.52];
   const snowRgb = theme.snowColor ?? [0.92, 0.96, 1.0];
+  const needleScale = theme.needleScale ?? 1;
+  const accent = theme.crownTop ?? theme.innerNeedles;
+  const leaf = (channel, blend) => accent
+    ? silverRgb[channel] + (accent[channel] - silverRgb[channel]) * blend
+    : silverRgb[channel];
   const random = createRandom(124199);
   const positions = [];
   const colors = [];
@@ -108,15 +113,18 @@ export function createTreeData(theme = {}) {
     const ice = between(0.68, 1.0);
     const frostMix = Math.min(0.42, tipFrost * (0.22 + 0.24 * glint));
     const starMix = Math.min(0.34, starSpill * (0.20 + 0.16 * along));
-    const r = silverRgb[0] * ice * (1 - frostMix - starMix) + snowRgb[0] * 1.16 * frostMix + starRgb[0] * 0.90 * starMix;
-    const g = silverRgb[1] * (0.94 + 0.08 * ice) * (1 - frostMix - starMix) + snowRgb[1] * 1.16 * frostMix + starRgb[1] * 0.90 * starMix;
-    const b = silverRgb[2] * (1 - frostMix - starMix) + snowRgb[2] * 1.18 * frostMix + starRgb[2] * 0.90 * starMix;
+    // Vary only the needles. Keep the original frost and star illumination.
+    const blend = theme.crownTop ? hNorm : theme.innerNeedles ? (1 - along) ** 2 : 0;
+    const r = leaf(0, blend) * ice * (1 - frostMix - starMix) + snowRgb[0] * 1.16 * frostMix + starRgb[0] * 0.90 * starMix;
+    const g = leaf(1, blend) * (0.94 + 0.08 * ice) * (1 - frostMix - starMix) + snowRgb[1] * 1.16 * frostMix + starRgb[1] * 0.90 * starMix;
+    const b = leaf(2, blend) * (1 - frostMix - starMix) + snowRgb[2] * 1.18 * frostMix + starRgb[2] * 0.90 * starMix;
     add(particleKind.silver, point, [
       baseLight * r,
       baseLight * g,
       baseLight * b,
     ],
-      between(0.95, 2.02) + glint ** 4 * 1.05 + tipFrost * 0.18, (point[1] - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
+      (between(0.95, 2.02) + glint ** 4 * 1.05 + tipFrost * 0.18) * needleScale,
+      (point[1] - BASE + 0.42) / (CROWN_HEIGHT + 0.48));
   }
 
   // Deep inner crown volume & warm fairy sparkles following the tiered bough silhouette.
@@ -128,7 +136,7 @@ export function createTreeData(theme = {}) {
     const y = heightAt(level) + between(-0.14, 0.16);
     const coreDepth = 1 - radial / (maxR + 0.01);
     const warmMix = random() < (0.14 + 0.14 * coreDepth);
-    const base = warmMix ? goldRgb : silverRgb;
+    const base = warmMix ? goldRgb : (theme.innerNeedles ?? silverRgb);
     const sparkle = random() < 0.065 ? 0.38 : 0;
     const shelfBand = 0.45 + 0.55 * (0.5 + 0.5 * Math.cos(level * 5 * TAU));
     const light = (between(0.035, 0.095) + coreDepth * 0.03) * shelfBand + sparkle;
@@ -193,13 +201,13 @@ export function createTreeData(theme = {}) {
       const ptSize = j === 0
         ? (isOuter ? between(3.95, 5.15) : between(2.65, 3.35))
         : (isOuter ? between(1.05, 1.95) : between(1.65, 2.75));
-      add(particleKind.blue, position, rgb, ptSize, order);
+      add(particleKind.blue, position, rgb, ptSize * (theme.bulbScale ?? 1), order);
     }
   }
 
   for (let i = 0; i < 36; i++) {
     const point = ornamentPosition(i, 36, 2.3, 0.05, 0.82, 0.98, true);
-    const size = between(0.088, 0.130) * (1 - i / 115);
+    const size = between(0.088, 0.130) * (1 - i / 115) * (theme.ornamentScale ?? 1);
     const order = random();
     const useAlt = i % 2 === 1;
     const baseRgb = useAlt ? ornamentAltRgb : rubyRgb;

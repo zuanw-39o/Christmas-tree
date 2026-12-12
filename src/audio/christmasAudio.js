@@ -132,6 +132,9 @@ export function createChristmasAudio({ onStateChange } = {}) {
   }
 
   return {
+    get playbackTime() {
+      return isPlaying() ? element.currentTime : null;
+    },
     get playing() {
       return isPlaying();
     },

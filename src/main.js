@@ -358,8 +358,9 @@ function startScene() {
     renderer.setSize(width, height, false);
     composer.setPixelRatio(renderDpr);
     composer.setSize(width, height);
-    aurora.resize(width, height, renderDpr);
-    tree.resize(renderDpr, aspect, wide && !window.matchMedia?.('(pointer: coarse)').matches);
+    const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+    aurora.resize(width, height, renderDpr, coarse);
+    tree.resize(renderDpr, aspect, wide && !coarse);
     snow.resize(renderDpr, aspect);
     greeting.resize(width, height, uiDpr, wide);
     render(true);

@@ -15,6 +15,7 @@ const fragmentShader = /* glsl */ `
   uniform float uGate;
   uniform float uAspect;
   uniform float uYaw;
+  uniform float uPanorama;
   uniform float uRidgeBlend;
   uniform float uSnowBlend;
   uniform float uFoot;
@@ -172,21 +173,26 @@ const fragmentShader = /* glsl */ `
     // The upper sky is always above the peaks, mist and sunset glow.
     if (uv.y > 0.80) return col;
     float x = uv.x - 0.5;
-    float wings = smoothstep(0.06, 0.53, abs(x));
-    float farX = x * 1.10 + uYaw * 0.19;
-    float nearX = x * 1.38 + uYaw * 0.33;
-    float lowX = x * 1.45 + uYaw * 0.44;
+    // Reveal additional terrain across wide windows instead of stretching the peaks.
+    float span = mix(1.0, clamp(uAspect, 1.0, 2.5), uPanorama);
+    float landscapeX = x * span;
+    float wings = smoothstep(0.06, 0.53, abs(landscapeX));
+    float farX = landscapeX * 1.10 + uYaw * 0.19;
+    float nearX = landscapeX * 1.38 + uYaw * 0.33;
+    float lowX = landscapeX * 1.45 + uYaw * 0.44;
 
     // The slope follows the projected root without the distant ridge's height limits.
     // Skip all terrain noise under opaque foreground snow.
     float slopeAlpha = 0.0;
     vec3 slopeColor = vec3(0.0);
     if (uSnowBlend > 0.0 && uv.y < uFoot + 0.023) {
-      float slope = uFoot + 0.014 - 0.115 * x * x + 0.010 * x + 0.009 * (noise(vec2(lowX * 4.8, 11.0)) - 0.5);
+      float slope = uFoot + 0.014 - 0.115 * landscapeX * landscapeX + 0.010 * landscapeX
+        + 0.009 * (noise(vec2(lowX * 4.8, 11.0)) - 0.5);
       float depth = slope - uv.y;
       slopeAlpha = smoothstep(-0.003, 0.002, depth) * uSnowBlend;
       if (slopeAlpha > 0.0) {
-        float driftLight = exp(-max(0.0, depth) * 22.0) * mix(0.22, 1.0, smoothstep(0.18, 0.285, uv.y));
+        float fade = smoothstep(0.18, 0.285, uv.y + 0.155 * uPanorama);
+        float driftLight = exp(-max(0.0, depth) * 22.0) * mix(0.22, 1.0, fade);
         float frost = noise(vec2(lowX * 12.0, uv.y * 77.0)) - 0.5;
         float dust = noise(vec2(lowX, depth) * vec2(280.0, 485.0));
         float shine = (0.21 + frost * 0.10 + dust * 0.026 + 0.17 * exp(-depth * depth * 2900.0)) * driftLight;
@@ -196,8 +202,9 @@ const fragmentShader = /* glsl */ `
       }
     }
 
-    float delta = clamp(uFoot, 0.295, 0.41) - 0.31;
-    // At full portrait blend only sunset still needs the original horizon.
+    // The desktop camera places the roots near 14% of the frame instead of 31%.
+    float delta = clamp(uFoot, mix(0.295, 0.138, uPanorama), mix(0.41, 0.31, uPanorama)) - 0.31;
+    // After the reveal only sunset still needs the original horizon.
     float farRidge = 0.0;
     float nearRidge = 0.0;
     float floorRidge = 0.0;
@@ -216,16 +223,32 @@ const fragmentShader = /* glsl */ `
     if (uRidgeBlend > 0.0) {
       float massif = 0.052 * peak(farX + 0.469, 0.149) + 0.066 * peak(farX - 0.435, 0.126)
         + 0.022 * peak(farX + 0.284, 0.092) + 0.027 * peak(farX - 0.528, 0.081) + 0.022 * peak(farX - 0.29, 0.086);
-      float distantHeight = 0.343 + delta * 0.80 + 0.032 * wings + massif + 0.069 * (terrain(farX + 0.19, 2.9) - 0.46)
+      massif *= mix(1.0, 0.46 + 1.06 * wings, uPanorama);
+      float distantHeight = 0.343 + delta * 0.80 + mix(0.032, 0.067, uPanorama) * wings + massif
+        + 0.069 * (terrain(farX + 0.19, 2.9) - 0.46)
         + 0.009 * (noise(vec2(farX * 53.0, 7.2)) - 0.5) + 0.0045 * (noise(vec2(farX * 149.0, 8.0)) - 0.5);
-      float nearHeight = 0.303 + delta * 0.84 + 0.041 * wings + 0.072 * (terrain(nearX + 1.17, 12.5) - 0.48);
-      float lowHeight = 0.277 + delta * 0.85 + 0.032 * wings + 0.055 * (terrain(lowX - 0.4, 20.9) - 0.42);
+      if (uPanorama > 0.0) {
+        // Vary the exposed shoulders without flattening the summits at distant zoom.
+        float spurs = noise(vec2(farX * 9.0, 4.1)) - 0.5;
+        float crags = noise(vec2(farX * 79.0, 2.1)) - 0.5;
+        distantHeight += uPanorama * (0.066 * spurs + 0.015 * crags) * wings;
+      }
+      float nearHeight = 0.303 + delta * 0.84 + mix(0.041, 0.069, uPanorama) * wings
+        + 0.072 * (terrain(nearX + 1.17, 12.5) - 0.48);
+      float lowHeight = 0.277 + delta * 0.85 + mix(0.032, 0.051, uPanorama) * wings
+        + 0.055 * (terrain(lowX - 0.4, 20.9) - 0.42);
+      // Compress the whole range toward the valley as the slope rises toward the greeting.
+      float retreat = uPanorama * smoothstep(0.16, 0.31, uFoot);
+      distantHeight -= 0.40 * retreat * (distantHeight - 0.315);
+      nearHeight -= 0.034 * retreat;
       farRidge = mix(farRidge, distantHeight, uRidgeBlend);
       nearRidge = mix(nearRidge, nearHeight, uRidgeBlend);
       floorRidge = mix(floorRidge, lowHeight, uRidgeBlend);
     }
+    // Keep wide-screen haze broad instead of tracing each jagged peak into the sky.
+    float hazeLine = mix(farRidge, 0.343 + delta * 0.80 + 0.078 * wings, 0.76 * uPanorama * uRidgeBlend);
     #ifdef RIDGE_MIST
-      float height = uv.y - mix(0.24, farRidge, 0.65);
+      float height = uv.y - mix(0.24, hazeLine, 0.65);
       float falloff = 1.0 - smoothstep(0.0, 0.13 + 0.15 * mist, height);
       col += uRidgeMist * falloff * falloff * (0.10 + mist * mist) * skyglow;
     #endif
@@ -266,7 +289,7 @@ const fragmentShader = /* glsl */ `
         middle += uIce * uSnowBlend * 0.048 * (1.0 - smoothstep(0.0, 0.026, nearRidge - uv.y)) * (0.7 + folds);
       }
     }
-    float air = (1.0 - smoothstep(0.0, 0.10, abs(uv.y - farRidge))) * (0.5 + mist);
+    float air = (1.0 - smoothstep(0.0, 0.10, abs(uv.y - hazeLine))) * (0.5 + mist);
     col += uSnowBlend * uIce * 0.097 * air;
     float light = max(skyglow, uSnowBlend * 0.90);
     col = mix(col, distant, far * light);
@@ -316,8 +339,10 @@ export function createAuroraBackground(theme = {}) {
   const camera = new THREE.Camera();
   const meteorSlots = Array.from({ length: 6 }, () => new THREE.Vector4(0.5, 0.7, -10, 1));
   let nextMeteorSlot = 0;
+  let mountainStrength = 1;
 
   const uniforms = {
+    uPanorama: { value: 0 },
     uRidgeBlend: { value: 0 },
     uSnowBlend: { value: 0 },
     uFoot: { value: 0.31 },
@@ -352,8 +377,12 @@ export function createAuroraBackground(theme = {}) {
   return {
     scene,
     camera,
-    resize(width, height, dpr) {
-      uniforms.uAspect.value = width / height;
+    resize(width, height, dpr, coarse = false) {
+      const aspect = width / height;
+      const phone = coarse && Math.min(width, height) <= 540;
+      mountainStrength = phone ? 1 - THREE.MathUtils.smoothstep(aspect, 0.73, 1) : 1;
+      uniforms.uPanorama.value = phone ? 0 : THREE.MathUtils.smoothstep(aspect, 0.73, 1.05);
+      uniforms.uAspect.value = aspect;
       uniforms.uSize.value.set(width * dpr, height * dpr);
     },
     spawnMeteor(uvX, uvY, time) {
@@ -369,8 +398,7 @@ export function createAuroraBackground(theme = {}) {
       );
     },
     update(time, intro, gate = 0, yaw = 0, foot = 0.31) {
-      const portrait = 1 - THREE.MathUtils.smoothstep(uniforms.uAspect.value, 0.73, 1);
-      const ridges = portrait * THREE.MathUtils.smoothstep(intro, 2.15, 5.25);
+      const ridges = mountainStrength * THREE.MathUtils.smoothstep(intro, 2.15, 5.25);
       uniforms.uRidgeBlend.value = ridges;
       uniforms.uSnowBlend.value = ridges * THREE.MathUtils.smoothstep(intro, 4.3, 13.7);
       uniforms.uFoot.value = THREE.MathUtils.clamp(foot, -0.25, 0.54);

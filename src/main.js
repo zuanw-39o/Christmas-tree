@@ -276,7 +276,9 @@ function startScene() {
     prevRawYaw = nextRawYaw;
     tree.update(time, introTime, camera, gateBlend, treeCameraTarget.y);
     snow.update(time, introTime, gateBlend);
-    aurora.update(time, introTime, gateBlend, continuousYaw);
+    // Match the ground particles at the trunk base, in bottom-up sky UVs.
+    projected.set(0, -3.45, 0).project(camera);
+    aurora.update(time, introTime, gateBlend, continuousYaw, (projected.y + 1) * 0.5);
     greeting.render(time, introTime, immediate);
 
     const bursting = tree.burst.state !== 'idle';

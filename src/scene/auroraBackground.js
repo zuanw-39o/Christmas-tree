@@ -15,6 +15,11 @@ const fragmentShader = /* glsl */ `
   uniform float uGate;
   uniform float uAspect;
   uniform float uYaw;
+  uniform float uRidgeBlend;
+  uniform float uSnowBlend;
+  uniform float uFoot;
+  uniform vec3 uIce;
+  uniform vec3 uValley;
   uniform vec2 uSize;
   uniform vec3 uAuroraLower;
   uniform vec3 uAuroraMiddle;
@@ -154,6 +159,122 @@ const fragmentShader = /* glsl */ `
       0.10 * noise(vec2(x * 21.0, seed + 2.8)) + 0.03 * noise(vec2(x * 61.0, seed));
   }
 
+  float horizonRidge(float x) {
+    return 0.145 + 0.164 * terrain(x + uYaw * 0.14 + 0.9, 2.9) +
+      0.047 * smoothstep(0.1, 0.9, abs(x));
+  }
+
+  float peak(float x, float range) {
+    return max(0.0, 1.0 - abs(fract(x / 1.22 + 0.5) - 0.5) * 1.22 / range);
+  }
+
+  vec3 mountains(vec3 col, vec2 uv, float wideX, float horizon, float mist, float skyglow) {
+    // The upper sky is always above the peaks, mist and sunset glow.
+    if (uv.y > 0.80) return col;
+    float x = uv.x - 0.5;
+    float wings = smoothstep(0.06, 0.53, abs(x));
+    float farX = x * 1.10 + uYaw * 0.19;
+    float nearX = x * 1.38 + uYaw * 0.33;
+    float lowX = x * 1.45 + uYaw * 0.44;
+
+    // The slope follows the projected root without the distant ridge's height limits.
+    // Skip all terrain noise under opaque foreground snow.
+    float slopeAlpha = 0.0;
+    vec3 slopeColor = vec3(0.0);
+    if (uSnowBlend > 0.0 && uv.y < uFoot + 0.023) {
+      float slope = uFoot + 0.014 - 0.115 * x * x + 0.010 * x + 0.009 * (noise(vec2(lowX * 4.8, 11.0)) - 0.5);
+      float depth = slope - uv.y;
+      slopeAlpha = smoothstep(-0.003, 0.002, depth) * uSnowBlend;
+      if (slopeAlpha > 0.0) {
+        float driftLight = exp(-max(0.0, depth) * 22.0) * mix(0.22, 1.0, smoothstep(0.18, 0.285, uv.y));
+        float frost = noise(vec2(lowX * 12.0, uv.y * 77.0)) - 0.5;
+        float dust = noise(vec2(lowX, depth) * vec2(280.0, 485.0));
+        float shine = (0.21 + frost * 0.10 + dust * 0.026 + 0.17 * exp(-depth * depth * 2900.0)) * driftLight;
+        slopeColor = uIce * shine * (0.96 - 0.50 * wings) + uValley * 0.055;
+        slopeColor += uIce * (0.20 * smoothstep(0.88, 1.0, dust)) * driftLight;
+        if (slopeAlpha == 1.0) return slopeColor;
+      }
+    }
+
+    float delta = clamp(uFoot, 0.295, 0.41) - 0.31;
+    // At full portrait blend only sunset still needs the original horizon.
+    float farRidge = 0.0;
+    float nearRidge = 0.0;
+    float floorRidge = 0.0;
+    #ifdef TWILIGHT
+      float originalFar = horizonRidge(wideX);
+      farRidge = originalFar;
+    #endif
+    if (uRidgeBlend < 1.0) {
+      #ifndef TWILIGHT
+        farRidge = horizonRidge(wideX);
+      #endif
+      nearRidge = 0.080 + 0.18 * terrain(wideX + uYaw * 0.24 + 1.7, 12.5) +
+        0.09 * smoothstep(0.18, 0.83, abs(wideX));
+      floorRidge = 0.054 + 0.13 * terrain(wideX + uYaw * 0.34 - 0.4, 20.9);
+    }
+    if (uRidgeBlend > 0.0) {
+      float massif = 0.052 * peak(farX + 0.469, 0.149) + 0.066 * peak(farX - 0.435, 0.126)
+        + 0.022 * peak(farX + 0.284, 0.092) + 0.027 * peak(farX - 0.528, 0.081) + 0.022 * peak(farX - 0.29, 0.086);
+      float distantHeight = 0.343 + delta * 0.80 + 0.032 * wings + massif + 0.069 * (terrain(farX + 0.19, 2.9) - 0.46)
+        + 0.009 * (noise(vec2(farX * 53.0, 7.2)) - 0.5) + 0.0045 * (noise(vec2(farX * 149.0, 8.0)) - 0.5);
+      float nearHeight = 0.303 + delta * 0.84 + 0.041 * wings + 0.072 * (terrain(nearX + 1.17, 12.5) - 0.48);
+      float lowHeight = 0.277 + delta * 0.85 + 0.032 * wings + 0.055 * (terrain(lowX - 0.4, 20.9) - 0.42);
+      farRidge = mix(farRidge, distantHeight, uRidgeBlend);
+      nearRidge = mix(nearRidge, nearHeight, uRidgeBlend);
+      floorRidge = mix(floorRidge, lowHeight, uRidgeBlend);
+    }
+    #ifdef RIDGE_MIST
+      float height = uv.y - mix(0.24, farRidge, 0.65);
+      float falloff = 1.0 - smoothstep(0.0, 0.13 + 0.15 * mist, height);
+      col += uRidgeMist * falloff * falloff * (0.10 + mist * mist) * skyglow;
+    #endif
+    #ifdef TWILIGHT
+      float altitude = uv.y - mix(0.24, originalFar, 0.23) - uRidgeBlend * (0.115 + 0.52 * delta);
+      float blush = exp(-abs(altitude) * 9.5);
+      float dusk = 1.0 - smoothstep(0.0, 0.34, altitude);
+      vec3 sunset = mix(vec3(0.040, 0.012, 0.080), vec3(0.215, 0.052, 0.018), blush);
+      col += sunset * dusk * skyglow * (0.48 + 0.52 * mist);
+    #endif
+    float aa = 1.1 / uSize.y;
+    float far = 1.0 - smoothstep(farRidge - aa, farRidge + aa, uv.y);
+    float near = 1.0 - smoothstep(nearRidge - aa, nearRidge + aa, uv.y);
+    float floorLayer = 1.0 - smoothstep(floorRidge - aa, floorRidge + aa, uv.y);
+    vec3 distant = vec3(0.0048, 0.0116, 0.0220) * (0.54 + 0.46 * horizon);
+    vec3 middle = vec3(0.0020, 0.0046, 0.0090);
+    vec3 low = vec3(0.0009, 0.0021, 0.0042);
+    if (uSnowBlend > 0.0 && uv.y < 0.62) {
+      distant = mix(distant, uValley * (0.42 + 0.32 * mist), uSnowBlend);
+      middle = mix(middle, uValley * vec3(0.29, 0.31, 0.35), uSnowBlend);
+      low = mix(low, uValley * (0.09 + 0.095 * wings), uSnowBlend);
+      if (uv.y < farRidge + aa && uv.y > floorRidge - aa) {
+        float d = max(0.0, farRidge - uv.y);
+        // Slightly wind-scoured snow, broken by the rock beneath.
+        vec2 crag = vec2(farX, uv.y);
+        float facets = noise(vec2(farX * 19.0, uv.y * 22.0));
+        float facing = 2.0 * facets - 1.0;
+        vec2 rock = vec2(farX * 76.0 + (uv.y - 0.37) * 62.0 * facing, uv.y * 40.0);
+        float bend = noise(crag * vec2(62.0, 108.0)) - 0.5;
+        float folds = fbm(rock + 1.65 * bend);
+        float broken = noise(crag * vec2(272.0, 411.0) + 2.0 * bend);
+        float mask = smoothstep(0.53, 0.86, folds + 0.37 * broken - d * 7.1);
+        float cap = (1.0 - smoothstep(0.0, 0.050, d)) * (0.095 + 0.94 * mask);
+        float rockLight = 0.4 + 0.6 * smoothstep(0.12, 0.63, facets);
+        distant += uIce * cap * rockLight * uSnowBlend * (0.23 + 1.05 * wings);
+        float fog = (1.0 - smoothstep(0.0, 0.035, abs(uv.y - nearRidge))) * (0.30 + 0.50 * mist);
+        distant += 0.105 * uIce * fog * uSnowBlend;
+        middle += uIce * uSnowBlend * 0.048 * (1.0 - smoothstep(0.0, 0.026, nearRidge - uv.y)) * (0.7 + folds);
+      }
+    }
+    float air = (1.0 - smoothstep(0.0, 0.10, abs(uv.y - farRidge))) * (0.5 + mist);
+    col += uSnowBlend * uIce * 0.097 * air;
+    float light = max(skyglow, uSnowBlend * 0.90);
+    col = mix(col, distant, far * light);
+    col = mix(col, middle, near * light);
+    col = mix(col, low, floorLayer * light);
+    return mix(col, slopeColor, slopeAlpha);
+  }
+
   void main() {
     vec2 uv = vUv;
     vec2 wide = vec2((uv.x - 0.5) * min(uAspect, 2.2), uv.y);
@@ -177,39 +298,14 @@ const fragmentShader = /* glsl */ `
       vec3(0.72, 0.97, 1.29) * 0.30;
     aurora += curtain(uv, drift * 0.83, 12.1, 0.54, 0.10) *
       vec3(0.72, 0.85, 1.40) * 0.18;
-    float portrait = smoothstep(1.05, 0.55, uAspect);
+    float portrait = 1.0 - smoothstep(0.55, 1.05, uAspect);
     float portraitBoost = mix(1.0, 1.08, portrait);
     float skyBalance = 0.78 + 0.22 * smoothstep(0.08, 0.48, abs(uv.x - 0.50));
     float mist = fbm(vec2((wide.x + uYaw * 0.11) * 2.6 + 2.0, uv.y * 3.0 - drift * 0.22));
     vec3 themeMist = mix(uAuroraMiddle, uAuroraLower, 0.45) * 0.14 * horizon * mist;
     col += (aurora * skyBalance * 1.06 * portraitBoost + themeMist) * skyglow;
 
-    float farRidge = 0.145 + 0.164 * terrain(wide.x + uYaw * 0.14 + 0.9, 2.9) +
-      0.047 * smoothstep(0.1, 0.9, abs(wide.x));
-    #ifdef RIDGE_MIST
-      // A shallow bank of mist follows the distant ridge, below the curtains.
-      float height = uv.y - mix(0.24, farRidge, 0.65);
-      float falloff = 1.0 - smoothstep(0.0, 0.13 + 0.15 * mist, height);
-      col += uRidgeMist * falloff * falloff * (0.10 + mist * mist) * skyglow;
-    #endif
-    #ifdef TWILIGHT
-      // Keep the afterglow just above the far ridge and below the tree's crown.
-      float altitude = uv.y - mix(0.24, farRidge, 0.23);
-      float blush = exp(-abs(altitude) * 9.5);
-      float dusk = 1.0 - smoothstep(0.0, 0.34, altitude);
-      vec3 sunset = mix(vec3(0.040, 0.012, 0.080), vec3(0.215, 0.052, 0.018), blush);
-      col += sunset * dusk * skyglow * (0.48 + 0.52 * mist);
-    #endif
-    float nearRidge = 0.080 + 0.18 * terrain(wide.x + uYaw * 0.24 + 1.7, 12.5) +
-      0.09 * smoothstep(0.18, 0.83, abs(wide.x));
-    float floorRidge = 0.054 + 0.13 * terrain(wide.x + uYaw * 0.34 - 0.4, 20.9);
-    float aa = 1.1 / uSize.y;
-    float far = 1.0 - smoothstep(farRidge - aa, farRidge + aa, uv.y);
-    float near = 1.0 - smoothstep(nearRidge - aa, nearRidge + aa, uv.y);
-    float floorLayer = 1.0 - smoothstep(floorRidge - aa, floorRidge + aa, uv.y);
-    col = mix(col, vec3(0.0048, 0.0116, 0.0220) * (0.54 + 0.46 * horizon), far * skyglow);
-    col = mix(col, vec3(0.0020, 0.0046, 0.0090), near * skyglow);
-    col = mix(col, vec3(0.0009, 0.0021, 0.0042), floorLayer * skyglow);
+    col = mountains(col, uv, wide.x, horizon, mist, skyglow);
     float vignette = 1.0 - 0.33 * smoothstep(0.13, 0.62, length((uv - 0.5) * vec2(1.0, 0.87)));
     gl_FragColor = vec4(col * vignette, 1.0);
   }
@@ -222,6 +318,11 @@ export function createAuroraBackground(theme = {}) {
   let nextMeteorSlot = 0;
 
   const uniforms = {
+    uRidgeBlend: { value: 0 },
+    uSnowBlend: { value: 0 },
+    uFoot: { value: 0.31 },
+    uIce: { value: new THREE.Vector3(...(theme.ridgeIce ?? [0.090, 0.159, 0.232])) },
+    uValley: { value: new THREE.Vector3(...(theme.ridgeValley ?? [0.009, 0.022, 0.049])) },
     uTime: { value: 0 },
     uIntro: { value: 0 },
     uGate: { value: 0 },
@@ -267,7 +368,12 @@ export function createAuroraBackground(theme = {}) {
         sign * jitter,
       );
     },
-    update(time, intro, gate = 0, yaw = 0) {
+    update(time, intro, gate = 0, yaw = 0, foot = 0.31) {
+      const portrait = 1 - THREE.MathUtils.smoothstep(uniforms.uAspect.value, 0.73, 1);
+      const ridges = portrait * THREE.MathUtils.smoothstep(intro, 2.15, 5.25);
+      uniforms.uRidgeBlend.value = ridges;
+      uniforms.uSnowBlend.value = ridges * THREE.MathUtils.smoothstep(intro, 4.3, 13.7);
+      uniforms.uFoot.value = THREE.MathUtils.clamp(foot, -0.25, 0.54);
       uniforms.uTime.value = time;
       uniforms.uIntro.value = intro;
       uniforms.uGate.value = gate;

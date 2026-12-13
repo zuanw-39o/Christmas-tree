@@ -237,7 +237,9 @@ function startScene() {
     const idle = tree.burst.state === 'idle';
     const starHit = Boolean(pointer && !interacting && starScreenPos.visible &&
       isStarHit(pointer.x, pointer.y, false));
-    canvas.style.cursor = starHit ? 'pointer' : activePointers.size ? 'grabbing' : '';
+    const guideHit = Boolean(pointer && !interacting && starScreenPos.visible &&
+      overlay.hitsGuide(pointer.x, pointer.y));
+    canvas.style.cursor = (starHit || guideHit) ? 'pointer' : activePointers.size ? 'grabbing' : '';
 
     let target = null;
     if (pointer && !interacting && idle && !minimalMode) {
@@ -355,7 +357,7 @@ function startScene() {
     composer.setPixelRatio(renderDpr);
     composer.setSize(width, height);
     aurora.resize(width, height, renderDpr);
-    tree.resize(renderDpr, aspect, wide && !window.matchMedia('(pointer: coarse)').matches);
+    tree.resize(renderDpr, aspect, wide && !window.matchMedia?.('(pointer: coarse)').matches);
     snow.resize(renderDpr, aspect);
     greeting.resize(width, height, uiDpr, wide);
     render(true);
@@ -563,7 +565,7 @@ function startScene() {
       press = null;
       if (lastClick) {
         if (tree.ready(introTime) && (isStarHit(event.clientX, event.clientY, wasTouch) ||
-            overlay.hitsGuide(event.clientX - bounds.left, event.clientY - bounds.top))) {
+            overlay.hitsGuide(event.clientX, event.clientY))) {
           startBurst();
         } else if (launched && introTime >= cue.silver && tree.burst.state === 'idle' &&
             hits(event.clientX, event.clientY, tree.canopyCollider)) {

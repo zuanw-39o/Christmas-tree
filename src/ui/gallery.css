@@ -1,3 +1,5 @@
+@import "../fonts.css";
+
 #app.winter {
   position: relative;
   overflow-x: hidden;
@@ -6,7 +8,7 @@
   color-scheme: dark;
   color: #fff2dc;
   text-align: center;
-  font-family: "Songti SC", STSong, "Noto Serif SC", SimSun, serif;
+  font-family: "Noto Serif SC Subset", "Noto Serif SC", "Songti SC", STSong, SimSun, serif;
   background: #050b17;
   -webkit-tap-highlight-color: transparent;
 }

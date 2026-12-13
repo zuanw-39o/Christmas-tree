@@ -2,6 +2,14 @@ import * as THREE from 'three';
 import { BURST_DURATION, burstFrame, cue, PULSE, STAR_READY } from '../introTimeline.js';
 import { createTreeData, particleKind, STAR_Y } from './treeData.js';
 
+// Share the growth cue between the copper particles and their soft backing.
+const trunkReveal = /* glsl */ `
+  float trunkReveal(float height) {
+    float start = ${cue.copper.toFixed(2)} + 0.62 * height;
+    return smoothstep(start, start + 0.42, uIntro);
+  }
+`;
+
 const vertexShader = /* glsl */ `
   attribute vec3 aColor;
   attribute vec4 aDetail;
@@ -15,6 +23,8 @@ const vertexShader = /* glsl */ `
   uniform float uBurstCenterY;
   uniform float uPulse;
   uniform float uStarYaw;
+  uniform vec3 uTrunkTint;
+  uniform float uRootLight;
   uniform float uTrail;
   uniform float uViewportAspect;
   varying vec3 vColor;
@@ -28,6 +38,8 @@ const vertexShader = /* glsl */ `
   const float STAR_Y = ${STAR_Y};
   const float CROWN_BASE = -2.65;
   const float CROWN_HEIGHT = 5.4;
+
+  ${trunkReveal}
 
   mat2 rotate2(float angle) {
     float c = cos(angle);
@@ -377,7 +389,13 @@ const vertexShader = /* glsl */ `
         vStarGlint = max(vStarGlint, 0.30 + 0.25 * flicker);
       }
     } else if (kind < 4.5) {
-      intensity = reveal(${cue.copper.toFixed(2)}, 0.62, order, 0.42) * 0.78 * flicker;
+      // A warmer band of stardust fades back to the original copper in the galaxy.
+      float bark = uRootLight * (1.0 - smoothstep(0.58, 0.98, order));
+      // A few winding ridges catch the light as the tree turns.
+      float grain = sin(8.0 * atan(point.z, point.x) + order * 2.0);
+      tint *= mix(vec3(1.0), uTrunkTint * (0.92 + 0.30 * grain), bark);
+      size *= 1.0 + bark * (0.34 - 0.09 * uDesktopFill);
+      intensity = trunkReveal(order) * 0.78 * flicker;
     } else if (kind < 5.5) {
       float star = reveal(${cue.star.toFixed(2)} + 0.15, 0.60, order, 0.55);
       float starPop = star * (1.0 - star) * 4.0;
@@ -676,8 +694,50 @@ const starHaloFragmentShader = /* glsl */ `
   }
 `;
 
+// A feathered core keeps bright sky from showing through the sparse trunk.
+const trunkVertexShader = /* glsl */ `
+  varying float vHeight;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+
+  void main() {
+    vHeight = uv.y;
+    vec3 p = position;
+    float t = max(0.0, 1.0 - vHeight);
+    float t2 = t * t;
+    p.xz *= 0.245 + 0.205 * t2 * t2 * t;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    vNormalView = normalMatrix * normal;
+    vViewDir = -mv.xyz;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+const trunkFragmentShader = /* glsl */ `
+  uniform float uRootLight;
+  uniform float uIntro;
+  varying float vHeight;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+
+  ${trunkReveal}
+
+  void main() {
+    float h = vHeight;
+    float reveal = trunkReveal(h);
+    float taper = 1.0 - smoothstep(0.55, 0.94, h);
+    vec3 normal = normalize(vNormalView);
+    float edge = smoothstep(0.15, 0.91, dot(normal, normalize(vViewDir)));
+    float shade = smoothstep(-0.88, 0.48, normal.x);
+    vec3 wood = mix(vec3(0.052, 0.022, 0.014), vec3(0.008, 0.004, 0.009), shade);
+    float foot = smoothstep(0.0, 0.06, h);
+    gl_FragColor = vec4(wood, 0.79 * edge * foot * taper * reveal * uRootLight);
+  }
+`;
+
 const groundGlowFragmentShader = /* glsl */ `
   uniform float uGroundAlpha;
+  uniform float uRootLight;
   uniform vec3 uInnerColor;
   uniform vec3 uOuterColor;
   varying vec2 vUv;
@@ -690,7 +750,9 @@ const groundGlowFragmentShader = /* glsl */ `
     float outer = exp(-r * r * 3.2) * 0.038;
     float edge = 1.0 - smoothstep(0.45, 1.0, r);
     vec3 col = mix(uOuterColor, uInnerColor, exp(-r * r * 4.5));
-    float strength = (inner + outer) * edge * uGroundAlpha;
+    // Keep the snow bright around the roots, with a soft contact shadow at the base.
+    float contact = exp(-r * r * 52.0);
+    float strength = (inner + outer) * edge * uGroundAlpha * (1.0 - 0.88 * contact * uRootLight);
     if (strength < 0.002) discard;
     gl_FragColor = vec4(col * strength, 1.0);
   }
@@ -720,6 +782,8 @@ export function createTreeSystem(scene, theme) {
   geometry.setAttribute('aDetail', new THREE.BufferAttribute(data.details, 4));
 
   const uniforms = {
+    uTrunkTint: { value: new THREE.Vector3(...(theme?.trunkTint ?? [1, 1, 1])) },
+    uRootLight: { value: 0 },
     uIntro: { value: 0 },
     uTime: { value: 0 },
     uGate: { value: 0 },
@@ -816,8 +880,20 @@ export function createTreeSystem(scene, theme) {
   companionHalo.renderOrder = 2;
   companionHalo.visible = false;
 
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1.15, 24, 10, true), new THREE.ShaderMaterial({
+    uniforms: { uRootLight: uniforms.uRootLight, uIntro: uniforms.uIntro },
+    vertexShader: trunkVertexShader,
+    fragmentShader: trunkFragmentShader,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+  }));
+  trunk.name = 'trunkCore';
+  trunk.position.y = -3.45 + 1.15 / 2;
+
   const groundUniforms = {
     uGroundAlpha: { value: 0 },
+    uRootLight: uniforms.uRootLight,
     uInnerColor: { value: new THREE.Vector3(goldRgb[0] * 0.38, goldRgb[1] * 0.38, goldRgb[2] * 0.38) },
     uOuterColor: { value: new THREE.Vector3(silverRgb[0] * 0.26, silverRgb[1] * 0.26, silverRgb[2] * 0.26) },
   };
@@ -835,7 +911,7 @@ export function createTreeSystem(scene, theme) {
   groundGlow.rotation.x = -Math.PI / 2;
   groundGlow.position.set(0, -3.46, 0);
   groundGlow.frustumCulled = false;
-  groundGlow.renderOrder = 0;
+  groundGlow.renderOrder = -1;
 
   const material = createMaterial(0);
   const trailMaterial = createMaterial(1);
@@ -845,7 +921,7 @@ export function createTreeSystem(scene, theme) {
   trails.frustumCulled = false;
   trails.renderOrder = 1;
   points.renderOrder = 1;
-  scene.add(coreCone, groundGlow, trails, points, starHalo, companionHalo);
+  scene.add(coreCone, trunk, groundGlow, trails, points, starHalo, companionHalo);
 
   const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 });
   const starCollider = new THREE.Mesh(new THREE.SphereGeometry(0.62, 16, 12), hitMaterial);
@@ -927,6 +1003,13 @@ export function createTreeSystem(scene, theme) {
       const burstFade = trails.visible
         ? (1 - THREE.MathUtils.smoothstep(elapsed, 0, 0.55) * (1 - THREE.MathUtils.smoothstep(elapsed, 8.45, 10.65)))
         : 1;
+      // Let the particles return first, so no isolated stump appears under the galaxy.
+      const rootFade = trails.visible
+        ? 1 - THREE.MathUtils.smoothstep(elapsed, 0, 0.42)
+          + THREE.MathUtils.smoothstep(elapsed, BURST_DURATION - 0.72, BURST_DURATION - 0.08)
+        : 1;
+      uniforms.uRootLight.value = THREE.MathUtils.smoothstep(intro, cue.copper, cue.copper + 0.42) * rootFade;
+      trunk.visible = uniforms.uRootLight.value > 0.002;
       coreUniforms.uCoreOpacity.value = coreReveal * gateFade * burstFade;
       coreCone.visible = coreUniforms.uCoreOpacity.value > 0.002;
       groundUniforms.uGroundAlpha.value = Math.max(introReveal, groundPreGlow) * gateFade * burstFade;
@@ -1003,7 +1086,9 @@ export function createTreeSystem(scene, theme) {
       }
     },
     dispose() {
-      scene.remove(coreCone, groundGlow, starHalo, companionHalo, points, trails, starCollider, canopyCollider);
+      scene.remove(coreCone, trunk, groundGlow, starHalo, companionHalo, points, trails, starCollider, canopyCollider);
+      trunk.material.dispose();
+      trunk.geometry.dispose();
       coreGeometry.dispose();
       coreMaterial.dispose();
       starHaloGeometry.dispose();

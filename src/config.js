@@ -243,6 +243,7 @@ const PRIVATE_PRESETS = Object.freeze({
   'a4a9781f': ['mint', '65cc02aefba1'],
   '1fbbcfe1': ['classic', 'ffdaf2ad'],
   'afc18e56': ['classic', '0ac33d5e1d72700749d5a43743f941d2fbe9'],
+  '545fa7f7': ['rose', 'c307c926c5bb'],
 });
 
 function hashPresetKey(str) {
